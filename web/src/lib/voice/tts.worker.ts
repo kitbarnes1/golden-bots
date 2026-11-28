@@ -1,0 +1,84 @@
+/// <reference lib="webworker" />
+// Natural voices: the open Kokoro model, run on this device's CPU (WebAssembly) by kokoro-js.
+// The model is about 90 MB, downloaded from Hugging Face the first time and cached by the browser after that.
+import { env, KokoroTTS, TextSplitterStream } from 'kokoro-js';
+import ortMjs from 'ort-mjs-url?url';
+import ortWasm from 'ort-wasm-url?url';
+import type { FromWorker, ToWorker } from './protocol';
+
+declare const self: DedicatedWorkerGlobalScope;
+
+const MODEL = 'onnx-community/Kokoro-82M-v1.0-ONNX';
+/** The server only hands out voices from the cast list, all of which Kokoro has. */
+type KokoroVoice = NonNullable<NonNullable<Parameters<KokoroTTS['stream']>[1]>['voice']>;
+
+// The runtime's WebAssembly, and the script that loads it, come from this site, not a CDN.
+env.wasmPaths = { mjs: new URL(ortMjs, self.location.href).href, wasm: new URL(ortWasm, self.location.href).href };
+
+let loading: Promise<KokoroTTS | null> | null = null;
+const cancelled = new Set<number>();
+let queue: Promise<void> = Promise.resolve();
+
+const post = (msg: FromWorker, transfer: Transferable[] = []) => self.postMessage(msg, transfer);
+
+function load(): Promise<KokoroTTS | null> {
+  loading ??= (async () => {
+    // Each file reports its own progress; add them up for one bar.
+    const files = new Map<string, { loaded: number; total: number }>();
+    try {
+      const tts = await KokoroTTS.from_pretrained(MODEL, {
+        dtype: 'q8',
+        device: 'wasm',
+        progress_callback: (p) => {
+          if (p.status !== 'progress' || !('file' in p)) return;
+          files.set(p.file, { loaded: p.loaded, total: p.total });
+          let loaded = 0;
+          let total = 0;
+          for (const f of files.values()) {
+            loaded += f.loaded;
+            total += f.total;
+          }
+          post({ type: 'progress', loaded, total });
+        },
+      });
+      post({ type: 'ready' });
+      return tts;
+    } catch (err) {
+      post({ type: 'failed', message: err instanceof Error ? err.message : String(err) });
+      return null;
+    }
+  })();
+  return loading;
+}
+
+async function speak(id: number, text: string, voice: string): Promise<void> {
+  const tts = await load();
+  if (!tts) return post({ type: 'done', id, error: 'Natural voices are not available.' });
+  try {
+    // A sentence at a time, so the first one plays while the rest are still being made. Given a plain
+    // string, kokoro-js 1.2.1 never closes its sentence splitter and waits for ever after the
+    // second-to-last sentence, so hand it a splitter that's already been closed.
+    const sentences = new TextSplitterStream();
+    sentences.push(text);
+    sentences.close();
+    for await (const { audio } of tts.stream(sentences, { voice: voice as KokoroVoice })) {
+      if (cancelled.has(id)) break;
+      // A copy to hand over: the model's own buffers must stay usable for the next sentence.
+      const samples = new Float32Array(audio.audio as Float32Array);
+      post({ type: 'audio', id, samples, sampleRate: audio.sampling_rate }, [samples.buffer]);
+    }
+    post({ type: 'done', id });
+  } catch (err) {
+    post({ type: 'done', id, error: err instanceof Error ? err.message : String(err) });
+  } finally {
+    cancelled.delete(id);
+  }
+}
+
+self.onmessage = (e: MessageEvent<ToWorker>) => {
+  const msg = e.data;
+  if (msg.type === 'load') void load();
+  else if (msg.type === 'cancel') cancelled.add(msg.id);
+  // One line at a time, in order.
+  else if (msg.type === 'speak') queue = queue.then(() => (cancelled.has(msg.id) ? post({ type: 'done', id: msg.id }) : speak(msg.id, msg.text, msg.voice)));
+};

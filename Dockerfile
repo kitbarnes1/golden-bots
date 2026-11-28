@@ -8,6 +8,8 @@ COPY package.json package-lock.json ./
 COPY shared/package.json shared/
 COPY server/package.json server/
 COPY web/package.json web/
+# Empty stand-ins for two Node-only packages the voices' dependencies list (see stubs/README.md).
+COPY stubs/ stubs/
 RUN npm ci --no-audit --no-fund
 COPY . .
 RUN npm run build

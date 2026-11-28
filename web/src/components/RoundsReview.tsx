@@ -15,6 +15,7 @@ import {
 } from '@gb/shared';
 import { SEAT_COLORS } from '../lib/gameState';
 import { Ball } from './Ball';
+import { modelOf } from '../lib/players';
 
 interface SeatRecap {
   seat: number;
@@ -167,6 +168,7 @@ export function RoundsReview({
                   <header className="review__name">
                     {name(s.seat)}
                     {s.eliminated && <span className="tag">eliminated</span>}
+                    {modelOf(players[s.seat]) && <span className="review__model">{modelOf(players[s.seat])}</span>}
                   </header>
                   <div className="review__row">
                     <span className="review__label">Front</span>

@@ -14,6 +14,7 @@ import { SEAT_COLORS } from '../lib/gameState';
 import { Ball } from './Ball';
 import { InterviewAnswers, Trust } from './Interview';
 import { PlayerCard } from './PlayerCard';
+import { modelOf } from '../lib/players';
 
 interface Props {
   events: GameEvent[];
@@ -104,7 +105,7 @@ export function Feed({ events, players, showThoughts, reveal, viewerSeat, activi
       className="feed__who"
       style={color(seat)}
       aria-expanded={card === seat}
-      title={`About ${name(seat)}: their balls, claims and votes`}
+      title={`About ${name(seat)}${modelOf(players[seat]) ? ` (${modelOf(players[seat])})` : ''}: their balls, claims and votes`}
       onClick={() => setCard((c) => (c === seat ? null : seat))}
     >
       {name(seat)}

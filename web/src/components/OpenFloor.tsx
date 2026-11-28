@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { PlayerInfo } from '@gb/shared';
 import { api } from '../lib/api';
 import type { FloorView } from '../lib/gameState';
+import { MicButton } from './MicButton';
 
 /** Seconds left on the server's clock, ticking. */
 function secondsLeft(endsAt: number, skewMs: number): number {
@@ -70,12 +71,14 @@ export function ChatBox({ gameId, floor, mySeat, players, skewMs, stoppedAt }: C
     setError(null);
   }, [floor.endsAt]);
 
-  const send = async () => {
-    if (!text.trim()) return;
+  /** Sends what's in the box, or what was just said into the microphone. */
+  const send = async (spoken?: string) => {
+    const message = (spoken ?? text).trim();
+    if (!message) return;
     setBusy(true);
     setError(null);
     try {
-      await api.chat(gameId, text.trim(), to);
+      await api.chat(gameId, message, to);
       setText('');
       setDone(false);
     } catch (err) {
@@ -138,6 +141,8 @@ export function ChatBox({ gameId, floor, mySeat, players, skewMs, stoppedAt }: C
             aria-label="Your message"
             autoFocus
           />
+          {/* Spoken messages are sent as soon as you stop talking. */}
+          <MicButton value={text} onChange={setText} onDone={(t) => void send(t)} disabled={busy || left === 0} />
           <button className="btn btn--gold" disabled={busy || !text.trim() || left === 0}>
             Send
           </button>

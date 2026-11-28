@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 import { formatMoney, type GameSummary } from '@gb/shared';
+import { modelOf } from '../lib/players';
 
 function outcome(g: GameSummary): string {
   if (g.status === 'running') return 'In progress';
@@ -26,11 +27,15 @@ export function GameList({ games, onDelete }: { games: GameSummary[]; onDelete?:
           <Link to={`/game/${g.id}`} className="gamelist__link">
             <span className={`pill pill--${g.status}`}>{g.status === 'running' ? 'Live' : g.status}</span>
             <span className="gamelist__players">
-              {g.players.map((p) => (
-                <span key={p.seat} className={p.reachedFinal ? 'gamelist__finalist' : ''}>
-                  {p.name}
-                </span>
-              ))}
+              {g.players.map((p) => {
+                const model = modelOf(p);
+                return (
+                  <span key={p.seat} className={`gamelist__player${p.reachedFinal ? ' gamelist__finalist' : ''}`}>
+                    {p.name}
+                    {model && <span className="gamelist__model">{model}</span>}
+                  </span>
+                );
+              })}
             </span>
             <span className="gamelist__outcome">{outcome(g)}</span>
             <span className="gamelist__when">

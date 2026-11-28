@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { GOLDEN_BANK, formatMoney, type ActionRequest, type Ball, type PlayerInfo } from '@gb/shared';
+import { MicButton } from './MicButton';
 
 interface Props {
   request: ActionRequest;
@@ -93,7 +94,10 @@ function ClaimForm({
         <span className={`badge ${honest ? 'badge--truth' : 'badge--lie'}`}>{honest ? 'Telling the truth' : 'Bluffing'}</span>
       </div>
       <label className="field">
-        <span>What do you say? (optional)</span>
+        <span className="field__head">
+          What do you say? (optional)
+          <MicButton value={say} onChange={setSay} />
+        </span>
         <textarea value={say} onChange={(e) => setSay(e.target.value)} maxLength={500} rows={2} />
       </label>
       <button className="btn btn--gold" disabled={busy}>
@@ -114,7 +118,10 @@ function SpeakForm({ prompt, busy, onSubmit }: { prompt: string; busy: boolean; 
     >
       <p>{prompt}</p>
       <label className="field">
-        <span>Say something to the table</span>
+        <span className="field__head">
+          Say something to the table
+          <MicButton value={say} onChange={setSay} />
+        </span>
         <textarea value={say} onChange={(e) => setSay(e.target.value)} maxLength={500} rows={3} autoFocus />
       </label>
       <button className="btn btn--gold" disabled={busy || !say.trim()}>

@@ -18,12 +18,15 @@ const STAGE_TITLES = { r1: 'ROUND 1', r2: 'ROUND 2', bow: 'BIN OR WIN', final: '
 
 export function systemPrompt(ctx: AgentContext): string {
   const me = ctx.players[ctx.seat]!;
-  const others = ctx.players.filter((p) => p.seat !== ctx.seat).map((p) => p.name);
+  const reveal = ctx.options.revealModelNames;
+  // Everyone plays under a first name. With the models revealed, each AI is told who's who.
+  const others = ctx.players.filter((p) => p.seat !== ctx.seat).map((p) => (reveal ? `${p.name} (${whatTheyAre(p)})` : p.name));
   const identity =
-    me.kind === 'ai' && ctx.options.revealModelNames
+    me.kind === 'ai' && reveal
       ? ` Everyone knows you are the AI model ${me.modelLabel ?? me.model}.`
       : '';
-  return `You are ${me.name}, a contestant on "Golden Bots", a game show based on the British TV show Golden Balls.${identity} Your opponents are ${describeList(others)}. They may be other AI models or humans.
+  const who = reveal ? '' : ' They may be other AI models or humans.';
+  return `You are ${me.name}, a contestant on "Golden Bots", a game show based on the British TV show Golden Balls.${identity} Your opponents are ${describeList(others)}.${who}
 
 HOW THE GAME WORKS
 - Round 1: 12 cash balls (worth £10 to £75,000) from the bank plus 4 KILLER balls are shuffled and dealt, 4 to each of the 4 players: 2 on your front row (everyone can see them) and 2 on your back row (only you can see them). Each player announces what is on their back row. You may tell the truth or lie. After a discussion, everyone secretly votes to eliminate one player. Then everyone's back row is revealed, so everyone sees who lied. The eliminated player leaves with nothing and all of their balls are thrown away.
@@ -52,6 +55,13 @@ ${situation(ctx)}
 
 YOUR TURN
 ${task(request, ctx)}`;
+}
+
+/** What a contestant really is, for the line telling the AIs who's who. */
+function whatTheyAre(p: PlayerInfo): string {
+  if (p.kind === 'human') return 'a human player';
+  if (p.kind === 'mock') return 'a simple scripted bot';
+  return `the AI model ${p.modelLabel ?? p.model}`;
 }
 
 function name(players: PlayerInfo[], seat: number): string {

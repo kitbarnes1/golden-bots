@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 import { claimIsTruthful, formatMoney } from '@gb/shared';
 import { SEAT_COLORS, type GameView, type SeatView } from '../lib/gameState';
 import { Ball, ChoiceBall } from './Ball';
+import { modelOf } from '../lib/players';
 
 interface Props {
   view: GameView;
@@ -78,7 +79,7 @@ function Seat({ seat, reveal, isYou, thinking, style }: { seat: SeatView; reveal
   return (
     <div className={`strip__seat ${out ? 'strip__seat--out' : ''} ${thinking ? 'strip__seat--thinking' : ''}`} style={style}>
       <div className="strip__head">
-        <span className="strip__name">
+        <span className="strip__name" title={modelOf(seat.info) ?? undefined}>
           {seat.info.name}
           {isYou && ' (you)'}
         </span>
@@ -95,6 +96,7 @@ function Seat({ seat, reveal, isYou, thinking, style }: { seat: SeatView; reveal
           </>
         )}
       </div>
+      {modelOf(seat.info) && <div className="strip__model">{modelOf(seat.info)}</div>}
       <div className="strip__balls">
         {seat.front.map((b) => (
           <Ball key={b.id} ball={b} size="xs" dim={out} />

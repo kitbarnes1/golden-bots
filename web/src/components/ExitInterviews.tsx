@@ -3,6 +3,7 @@ import { formatMoney, pairThoughts, type GameEvent } from '@gb/shared';
 import { SEAT_COLORS, type GameView, type SeatView } from '../lib/gameState';
 import { MoveThought } from './Feed';
 import { InterviewAnswers } from './Interview';
+import { modelOf } from '../lib/players';
 
 const OUT_ORDER = { r2: 1, r1: 2 } as const;
 
@@ -44,7 +45,7 @@ export function ExitInterviews({ view, events, showThoughts }: { view: GameView;
           return (
             <article key={s.info.seat} className="exits__one" style={{ '--seat': SEAT_COLORS[s.info.seat % SEAT_COLORS.length] } as CSSProperties}>
               <h3>
-                {s.info.name} <span className="muted small">{outcome(s)}</span>
+                {s.info.name} <span className="muted small">{[modelOf(s.info), outcome(s)].filter(Boolean).join(' · ')}</span>
               </h3>
               {e ? <InterviewAnswers event={e} events={events} who={who} /> : <p className="muted small">No interview: they didn't answer.</p>}
               {thought && <MoveThought event={thought} />}
