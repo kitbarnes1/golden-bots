@@ -255,6 +255,11 @@ describe('moods in the leaderboard', () => {
         { about: 'a/one', mood: 'annoyed', count: 1 },
         { about: 'a/one', mood: 'confident', count: 1 },
       ]);
+    } finally {
+      db.close();
+    }
+  });
+});
 
 describe('time per move', () => {
   it("averages each model's time per move, once there are enough moves to go on", () => {
