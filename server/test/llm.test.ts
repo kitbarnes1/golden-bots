@@ -65,6 +65,14 @@ describe('response parsing', () => {
     expect(out).toMatchObject({ ok: true, value: { answers: { say: 'I told the truth and got voted off for it.', mood: 'annoyed' } } });
   });
 
+  it('lets a player say nothing when asked to speak, rather than count it as a fumble', () => {
+    const plea: ActionRequest = { kind: 'speak', stage: 'r1', context: 'tie_plea', prompt: 'Why should you stay?' };
+    expect(validateResponse(plea, interpret(plea, { thoughts: 'Nothing I say will help.', say: '' }, players))).toEqual({
+      ok: true,
+      value: { kind: 'speak', say: '' },
+    });
+  });
+
   it('maps model JSON onto validated responses', () => {
     const claimReq: ActionRequest = { kind: 'claim', stage: 'r1', backCount: 2 };
     const claim = validateResponse(claimReq, interpret(claimReq, { claimed_back_row: [5000, 'KILLER'], say: 'Hi' }, players));
