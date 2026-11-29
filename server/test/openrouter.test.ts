@@ -77,6 +77,35 @@ describe('OpenRouterClient', () => {
     ]);
   });
 
+  it("spots a provider that can't turn reasoning off, from the provider's own error", async () => {
+    // Mistral's own wording, passed on by OpenRouter inside metadata.raw.
+    const raw = JSON.stringify({
+      object: 'error',
+      message: "reasoning_effort none is not supported for this model, supported values: ['high', 'low', 'medium']",
+      type: 'invalid_request_invalid_args',
+    });
+    const bodies: Record<string, unknown>[] = [];
+    handler = ({ body }) => {
+      bodies.push(body);
+      return (body.reasoning as { enabled?: boolean } | undefined)?.enabled === false
+        ? { status: 400, json: { error: { code: 400, message: 'Provider returned error', metadata: { raw, provider_name: 'Mistral' } } } }
+        : reply('{"say":"hi"}');
+    };
+    const res = await client({ maxRetries: 0 }).chat({ model: 'mistralai/mistral-large-4-0', messages: [], reasoningEffort: 'none' });
+    expect(res.content).toBe('{"say":"hi"}');
+    expect(bodies.map((b) => b.reasoning)).toEqual([{ enabled: false }, { effort: 'minimal' }]);
+  });
+
+  it("says what the provider said when it returns an error", async () => {
+    handler = () => ({
+      status: 400,
+      json: { error: { code: 400, message: 'Provider returned error', metadata: { raw: '{"message":"Unsupported parameter: tools"}' } } },
+    });
+    await expect(client({ maxRetries: 0 }).chat({ model: 'a/b', messages: [] })).rejects.toThrow(
+      'OpenRouter 400: Provider returned error: Unsupported parameter: tools',
+    );
+  });
+
   it('drops a model from the catalogue once OpenRouter refuses to serve it', async () => {
     const entry = (id: string) => ({ id, name: id, created: 1, context_length: 100_000, pricing: { prompt: '0', completion: '0' } });
     handler = ({ url }) =>

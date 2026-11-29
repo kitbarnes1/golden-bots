@@ -58,6 +58,11 @@ const RETRYABLE = new Set([408, 409, 425, 429, 500, 502, 503, 504]);
  * passes on (seen with 400 and 404): a hiccup or outage, not a bad request.
  */
 const PROVIDER_HICCUP = /provider returned error/i;
+/**
+ * The model can't switch its reasoning off. Providers word it differently: OpenRouter's own
+ * "Reasoning is mandatory", or Mistral's "reasoning_effort none is not supported for this model".
+ */
+const MUST_REASON = /reasoning is mandatory|reasoning_effort:? ?none is not supported/i;
 const retryable = (status: number, message: string) => RETRYABLE.has(status) || PROVIDER_HICCUP.test(message);
 /** After a provider keeps failing, leave the model out of new lineups for this long. */
 const UNHEALTHY_MS = 10 * 60_000;
@@ -145,7 +150,7 @@ export class OpenRouterClient {
       }
       if (!res.ok) {
         const message = summariseError(text);
-        if (res.status === 400 && /reasoning is mandatory/i.test(message) && !this.mustReason.has(req.model)) {
+        if (res.status === 400 && MUST_REASON.test(message) && req.reasoningEffort === 'none' && !this.mustReason.has(req.model)) {
           this.mustReason.add(req.model);
           body.reasoning = { effort: 'minimal' };
           continue;
@@ -309,14 +314,31 @@ export function labelFromId(id: string): string {
 
 function summariseError(text: string): string {
   try {
-    const json = JSON.parse(text) as { error?: { message?: string } | string; message?: string };
+    const json = JSON.parse(text) as { error?: { message?: string; metadata?: { raw?: unknown } } | string; message?: string };
     if (typeof json.error === 'string') return json.error;
-    if (json.error?.message) return json.error.message;
+    if (json.error?.message) {
+      // "Provider returned error" on its own says little: add what the provider itself said.
+      const detail = providerDetail(json.error.metadata?.raw);
+      return detail && detail !== json.error.message ? `${json.error.message}: ${detail}` : json.error.message;
+    }
     if (json.message) return json.message;
   } catch {
     // not JSON
   }
   return text.slice(0, 200);
+}
+
+/** The message inside a provider's own error, which OpenRouter passes on as a string (often JSON). */
+function providerDetail(raw: unknown): string | undefined {
+  if (typeof raw !== 'string' || !raw.trim()) return undefined;
+  try {
+    const json = JSON.parse(raw) as { message?: unknown; error?: { message?: unknown } | string };
+    const message = typeof json.error === 'string' ? json.error : (json.error?.message ?? json.message);
+    if (typeof message === 'string' && message.trim()) return message.trim().slice(0, 300);
+  } catch {
+    // not JSON
+  }
+  return raw.trim().slice(0, 300);
 }
 
 function isUnreachable(err: unknown): boolean {
