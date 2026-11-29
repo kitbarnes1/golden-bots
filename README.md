@@ -80,8 +80,10 @@ different:
   host has one of their own. Turn on **Natural** voices and the open
   [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) model reads the host, the claims, the
   chat and the exit interviews aloud, running entirely in your browser: no paid service, and
-  nothing leaves your device. It's a one-off download of about 90 MB, cached after that. **Basic**
-  uses your browser's own voices instead. Each AI says what mood it's speaking in (annoyed at being
+  nothing leaves your device. It's a one-off download of about 90 MB, cached after that. Where the
+  browser can use your graphics card (WebGPU), **Natural, on the graphics card** runs a larger model
+  there, about three times as fast, for a one-off 330 MB. **Basic** uses your browser's own voices
+  instead. Each AI says what mood it's speaking in (annoyed at being
   voted off, furious at being stolen from), and the voice changes speed, pitch and loudness to
   match. When you're watching or replaying, each line appears as it's heard. Whoever is talking
   lights up, along with who they're talking to. A live game skips chatter that's fallen behind.
