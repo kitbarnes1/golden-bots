@@ -68,12 +68,20 @@ different:
   [OpenRouter](https://openrouter.ai), filter them by price, or fill the table with free models.
   The setup form estimates what the game will cost before you start it.
 - 🙋 **Play them yourself.** Take a seat and bluff against three AIs. Ask one a direct question in
-  the chat and it answers next. Hidden balls and thoughts stay secret from everyone (other tabs
-  included) until the game ends, and "Read at my own pace" stops the clocks after every AI message
-  until you click Continue.
+  the chat and it answers next. Press the microphone to speak instead of typing: chat is sent when
+  you stop talking. That uses your browser's own speech recognition, so it works in Chrome, Edge and
+  Safari but not Firefox, and Chrome sends the audio to Google to recognise it. Hidden balls and thoughts stay secret
+  from everyone (other tabs included) until the game ends, and "Read at my own pace" stops the
+  clocks after every AI message until you click Continue.
 - 📺 **Made to be watched.** Games stream live to anyone with the link, and every finished game can
   be replayed at up to 4×. On a phone the players' balls stay pinned above the chat, so you can
   read along without losing track of who's holding what.
+- 🗣️ **Hear them talk.** Every contestant plays under a first name with a voice to match, and the
+  host has one of their own. Turn on **Natural** voices and the open
+  [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) model reads the host, the claims and the
+  chat aloud, running entirely in your browser: no paid service, and nothing leaves your device.
+  It's a one-off download of about 90 MB, cached after that. **Basic** uses your browser's own
+  voices instead. Replays wait for each line; a live game skips chatter that's fallen behind.
 
 ## Screenshots
 
@@ -197,8 +205,9 @@ which can't change the game. Replies are validated. An unusable reply gets one r
 fails too the host makes a neutral move for it, which counts as a "fumble" on the leaderboard.
 
 Models are told to leave with as much money as possible, and that bluffing is allowed but up to
-them. By default contestants are named after their models and know who they're up against. Untick
-"Contestants know which model each other is" for anonymous names instead.
+them. Every contestant plays under a show-style first name, with the model shown under it for the
+audience. By default each AI is also told which model every other player is ("Ben (the AI model
+Claude Sonnet 5.5)"). Untick "Contestants know which model each other is" to keep that from them.
 
 **The open floor** runs one message at a time, so everyone hears everything. Whoever a human has
 asked something answers first. If two players have gone back and forth three times, someone else

@@ -40,10 +40,17 @@ interface Render {
   onChange: (() => void) | null;
 }
 
-/** Lines waiting while a live game runs on: past this many, older table talk is dropped. */
+/**
+ * A live game can say things faster than they can be voiced, so keeping up beats saying everything:
+ * at most this many lines wait (table talk is dropped first, then the oldest)...
+ */
 const MAX_BEHIND = 2;
-/** A live line still waiting after this long is dropped too, whatever it is: the game has moved on. */
-const LIVE_STALE_MS = 45_000;
+/**
+ * ...and a line that has waited this long is dropped: the game has moved on. Table talk goes sooner;
+ * the host, claims and picks (eliminations, the reveal) are worth a longer wait.
+ */
+const LIVE_STALE_MS = { chatter: 8_000, other: 20_000 };
+const isStale = (j: Job, now: number) => j.liveSince !== undefined && now - j.liveSince > LIVE_STALE_MS[j.line.chatter ? 'chatter' : 'other'];
 /** Lines made ahead of time for a replay, at most. */
 const MAX_PREFETCHED = 2;
 /** A line whose audio stops coming for this long is given up on, so a replay never stalls on it. */
@@ -115,18 +122,27 @@ class Speaker {
     return new Promise((done) => {
       const now = Date.now();
       this.queue.push({ line: { ...line, text }, done, ...(live ? { liveSince: now } : {}) });
-      if (live) {
-        const newest = this.queue.at(-1)!;
-        const behind = this.queue.length > MAX_BEHIND;
-        this.queue = this.queue.filter((j) => {
-          const stale = j.liveSince !== undefined && now - j.liveSince > LIVE_STALE_MS;
-          if (j === newest || (!stale && !(behind && j.line.chatter))) return true;
-          j.done();
-          return false;
-        });
-      }
+      if (live) this.catchUp(now);
       this.pump();
     });
+  }
+
+  /** Live: drop lines that are too old, then table talk, then the oldest, until few enough are waiting. */
+  private catchUp(now: number): void {
+    const newest = this.queue.at(-1);
+    const drop = (j: Job) => {
+      j.done();
+      return false;
+    };
+    this.queue = this.queue.filter((j) => j === newest || !isStale(j, now) || drop(j));
+    for (const chatterFirst of [true, false]) {
+      while (this.queue.filter((j) => j.liveSince !== undefined).length > MAX_BEHIND) {
+        const victim = this.queue.find((j) => j !== newest && j.liveSince !== undefined && (!chatterFirst || j.line.chatter));
+        if (!victim) break;
+        this.queue.splice(this.queue.indexOf(victim), 1);
+        victim.done();
+      }
+    }
   }
 
   /** Start making a line that's coming up (in a replay), so it can play the moment it's due. */
@@ -171,7 +187,10 @@ class Speaker {
   }
 
   private pump(): void {
-    if (this.current || this.queue.length === 0) return;
+    if (this.current) return;
+    // A live line that went stale while it waited isn't worth saying now.
+    while (this.queue[0] && isStale(this.queue[0], Date.now())) this.queue.shift()!.done();
+    if (this.queue.length === 0) return;
     const job = this.queue.shift()!;
     let stopped = false;
     let stopNow = () => {};

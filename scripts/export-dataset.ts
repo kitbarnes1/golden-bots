@@ -306,7 +306,7 @@ and if they can't, the tied players draw from the machine and whoever draws a Ki
 | \`game_id\`, \`created_at\`, \`finished_at\` | The game, and when it ran (UTC). |
 | \`models\` | The lineup: model id by seat. |
 | \`players\` | Per seat: \`name\`, \`kind\`, \`model\`, \`model_label\`, \`eliminated_stage\`, \`reached_final\`, \`final_choice\`, \`winnings\`, \`claims\` and \`truthful_claims\`, \`votes_received\`, \`fallbacks\`, \`cost_usd\`, and \`trust_given\` and \`trust_received\` (the average trust, 1 to 5, they gave the others and got from them in the exit interviews; null if none). |
-| \`options\` | The game's settings: chat lengths in seconds, the most messages per chat, whether the models were named after themselves or given show-style names, the reasoning effort asked for, and the seed for the ball machine. |
+| \`options\` | The game's settings: chat lengths in seconds, the most messages per chat, whether each model was told which models the others were (\`reveal_model_names\`; before November 2026 it also meant the players were named after their models instead of given show-style first names), the reasoning effort asked for, and the seed for the ball machine. |
 | \`jackpot\`, \`outcome\`, \`finalists\` | The final: the jackpot in pounds, \`both_split\`, \`one_steal\` or \`both_steal\`, and the two finalists' seats. |
 | \`has_human\`, \`moves\`, \`cost_usd\` | Whether a person played, how many rows the game has in \`moves.jsonl\`, and what the game cost in model calls. |
 
