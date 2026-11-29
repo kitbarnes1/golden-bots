@@ -525,6 +525,7 @@ export function GamePage() {
             reveal={reveal && viewer.omniscient}
             {...(mySeat !== undefined ? { viewerSeat: mySeat } : {})}
             talk={talk}
+            moods={viewer.omniscient}
             {...(live && !replaying && !holding ? { activity: { seats: game.waitingOn, action: game.waitingAction } } : {})}
             {...(readingSeq !== undefined
               ? {

@@ -545,7 +545,30 @@ export class Db {
       )
       .all({ humans: TRUST_HUMANS_KEY }) as Row[];
 
+    // The moods each contestant spoke in: everything they said out loud, and their exit interview.
+    const moodFilter = [`g.status = 'finished'`];
+    if (!opts.includeUnranked) moodFilter.push('g.ranked = 1');
+    if (!opts.includeHumans) moodFilter.push(`p.kind != 'human'`);
+    const moods = this.sql
+      .prepare(
+        `SELECT CASE WHEN p.kind = 'human' THEN :humans ELSE p.player_key END AS about, m.mood AS mood, COUNT(*) AS n
+         FROM (
+           SELECT game_id, body ->> '$.seat' AS seat, body ->> '$.mood' AS mood
+             FROM game_events WHERE type IN ('claim', 'speech', 'ball_picked') AND body ->> '$.mood' IS NOT NULL
+           UNION ALL
+           SELECT game_id, body ->> '$.seat', body ->> '$.answers.mood'
+             FROM game_events WHERE type = 'interview' AND body ->> '$.answers.mood' IS NOT NULL
+         ) m
+         JOIN games g ON g.id = m.game_id
+         JOIN game_players p ON p.game_id = m.game_id AND p.seat = m.seat
+         WHERE ${moodFilter.join(' AND ')}
+         GROUP BY about, mood
+         ORDER BY about, n DESC, mood`,
+      )
+      .all({ humans: TRUST_HUMANS_KEY }) as Row[];
+
     return {
+      moods: moods.map((m) => ({ about: m.about as string, mood: m.mood as string, count: num(m.n) })),
       words: words.map((w) => ({ about: w.about as string, word: w.word as string, count: num(w.n) })),
       rows: rows.map(
         (r): LeaderboardRow => ({

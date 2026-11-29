@@ -233,3 +233,30 @@ describe('one-word summaries in the leaderboard', () => {
     }
   });
 });
+
+describe('moods in the leaderboard', () => {
+  it('counts the moods each model spoke in: what it said out loud and its exit interview', () => {
+    const db = new Db(':memory:');
+    try {
+      const said = (type: 'claim' | 'speech', seat: number, mood?: string): GameEventBody =>
+        (type === 'claim'
+          ? { type, stage: 'r1', seat, claim: [100, 200], say: 'Hi.', ...(mood ? { mood } : {}) }
+          : { type, stage: 'r1', seat, say: 'Hi.', ...(mood ? { mood } : {}) }) as GameEventBody;
+      playGame(db, [ai('a/one'), ai('b/two'), ai('c/three'), ai('d/four')], [
+        said('claim', 0, 'confident'),
+        said('speech', 0, 'nervous'),
+        said('speech', 0, 'nervous'),
+        said('speech', 1),
+        { type: 'interview', seat: 0, when: 'eliminated', answers: { say: 'Ugh.', claimsTrue: true, mood: 'annoyed' } },
+      ]);
+      const { moods } = db.leaderboard({ includeUnranked: false, includeHumans: false });
+      expect(moods).toEqual([
+        { about: 'a/one', mood: 'nervous', count: 2 },
+        { about: 'a/one', mood: 'annoyed', count: 1 },
+        { about: 'a/one', mood: 'confident', count: 1 },
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+});

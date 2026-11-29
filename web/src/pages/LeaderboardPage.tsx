@@ -303,16 +303,17 @@ export function LeaderboardPage() {
             column={grouping.column}
           />
 
-          {data.words.length > 0 && (
+          {(data.words.length > 0 || data.moods.length > 0) && (
             <section className="card">
               <div className="card__head">
                 <h2>In a word</h2>
               </div>
               <p className="muted small lb__trust-note">
                 In their exit interviews, the AIs sum up each player they played with in one word. These are the words used for
-                each {grouped ? 'group' : 'model'}, bigger the more often they were said.
+                each {grouped ? 'group' : 'model'}, bigger the more often they were said. Underneath is how it sounds: the moods it
+                gives for what it says out loud, most used first.
               </p>
-              <WordMaps words={data.words} rows={data.rows} shown={shown} groupBy={groupBy} highlight={selected} onSelect={setHighlight} />
+              <WordMaps words={data.words} moods={data.moods} rows={data.rows} shown={shown} groupBy={groupBy} highlight={selected} onSelect={setHighlight} />
             </section>
           )}
 

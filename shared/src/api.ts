@@ -163,6 +163,14 @@ export interface WordCount {
   count: number;
 }
 
+/** How often a contestant said something in a mood (claims, chat, remarks while picking, exit interviews). */
+export interface MoodCount {
+  /** A leaderboard row key. */
+  about: string;
+  mood: string;
+  count: number;
+}
+
 export interface LeaderboardResponse {
   rows: LeaderboardRow[];
   totalGames: number;
@@ -170,6 +178,8 @@ export interface LeaderboardResponse {
   trust: TrustPair[];
   /** The words others used for each contestant, most used first. */
   words: WordCount[];
+  /** The moods each contestant spoke in, most used first. */
+  moods: MoodCount[];
 }
 
 export interface ModelOption {
