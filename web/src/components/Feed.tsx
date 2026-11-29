@@ -6,6 +6,7 @@ import {
   type Ball as BallT,
   type ClaimValue,
   type GameEvent,
+  type Mood,
   type PlayerInfo,
   type ThoughtEvent,
   type VoteRating,
@@ -25,6 +26,11 @@ interface Props {
   viewerSeat?: number;
   /** Who's working on a move right now (live games only). */
   activity?: { seats: number[]; action: string | null };
+  /**
+   * Show the mood each line was said in. Like private thoughts, kept back from a human who's
+   * still playing (a mood could hint at a bluff), until they're out or the game ends.
+   */
+  moods?: boolean;
   /** The line being heard (or with voices off, the latest thing said), which is picked out. */
   talk?: { seq: number; audible: boolean } | null | undefined;
   /** Pinned to the bottom of the feed, under the newest line (the Continue button when reading at your own pace). */
@@ -47,7 +53,7 @@ const ACTION_LABELS: Record<string, string> = {
   final_choice: 'choosing split or steal',
 };
 
-export function Feed({ events, players, showThoughts, reveal, viewerSeat, activity, talk, footer }: Props) {
+export function Feed({ events, players, showThoughts, reveal, viewerSeat, activity, moods = false, talk, footer }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   /** The contestant whose card is open (click a name). */
@@ -126,6 +132,8 @@ export function Feed({ events, players, showThoughts, reveal, viewerSeat, activi
   // The line being heard: a tint behind it, and bars by the name.
   const heard = (seq: number) => (talk?.seq === seq ? ' feed__speaking' : '');
   const bars = (seq: number) => talk?.seq === seq && <VoiceBars still={!talk.audible} />;
+  // A tag for any mood but calm (the usual one, so it would only add noise).
+  const mood = (m: Mood | undefined) => moods && m && m !== 'calm' && <span className={`mood mood--${m}`}>{m}</span>;
   for (const e of events) {
     const key = e.seq;
     switch (e.type) {
@@ -166,6 +174,7 @@ export function Feed({ events, players, showThoughts, reveal, viewerSeat, activi
             <div className="feed__turn-head">
               {bars(key)}
               {who(e.seat)}
+              {mood(e.mood)}
               <span className="feed__claim">
                 claims
                 <span className="feed__balls">
@@ -202,6 +211,7 @@ export function Feed({ events, players, showThoughts, reveal, viewerSeat, activi
                   {who(e.to)}
                 </>
               )}
+              {mood(e.mood)}
             </div>
             <p className="feed__say">“{e.say}”</p>
             {mind(thoughtFor(key))}
@@ -378,6 +388,7 @@ export function Feed({ events, players, showThoughts, reveal, viewerSeat, activi
             <div className="feed__turn-head">
               {bars(key)}
               {who(e.seat)} {e.action === 'bin' ? 'bins' : 'wins'} ball {e.index + 1}: <Ball ball={e.ball} size="xs" />
+              {mood(e.mood)}
               {e.action === 'win' && <span className="feed__jackpot">Jackpot {formatMoney(e.jackpot)}</span>}
             </div>
             {e.say && <p className="feed__say">“{e.say}”</p>}

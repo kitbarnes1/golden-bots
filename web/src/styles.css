@@ -3027,3 +3027,45 @@ textarea {
   color: var(--gold-1);
   font-weight: 700;
 }
+
+/* The mood a line was said in, by the speaker's name. Warm for the hot moods, cool for the low ones. */
+.mood {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 1px 7px;
+  border-radius: 999px;
+  color: var(--text-2);
+  background: rgba(255, 255, 255, 0.07);
+}
+.mood--angry,
+.mood--annoyed {
+  color: #ffc2c8;
+  background: rgba(255, 93, 108, 0.16);
+}
+.mood--excited,
+.mood--cheerful {
+  color: var(--gold-1);
+  background: rgba(246, 201, 69, 0.14);
+}
+.mood--sad,
+.mood--nervous {
+  color: #bfe6ff;
+  background: rgba(110, 198, 255, 0.14);
+}
+.mood--shocked {
+  color: #e3c8ff;
+  background: rgba(186, 140, 255, 0.16);
+}
+.words__sounds {
+  font-size: 0.75rem;
+  color: var(--muted);
+  line-height: 1.9;
+}
+.words__sounds .mood {
+  font-size: 0.62rem;
+}
+.words__sound {
+  white-space: nowrap;
+}

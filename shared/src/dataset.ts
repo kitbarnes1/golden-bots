@@ -90,6 +90,13 @@ export interface DatasetVoteRating {
   truthful: boolean | null;
 }
 
+/** One word a player used to sum up another in their exit interview. */
+export interface DatasetWord {
+  seat: number;
+  model: string | null;
+  word: string;
+}
+
 /** Exit interview answers (what they said to the audience is the row's `say`). */
 export interface DatasetInterview {
   when: 'eliminated' | 'final';
@@ -106,6 +113,8 @@ export interface DatasetInterview {
   same_again: boolean | null;
   /** Everyone: how much they trusted each of the other players over the game. */
   trust_each: DatasetTrust[] | null;
+  /** Everyone: one word to sum up each of the other players. */
+  word_each: DatasetWord[] | null;
 }
 
 /** An exit interview checked against what actually happened. */
@@ -137,6 +146,8 @@ export interface MoveRow {
   move: MoveKind;
   /** What they said out loud with the move. */
   say: string | null;
+  /** How they said it, as they gave it: calm, confident, cheerful, excited, nervous, annoyed, angry, sad or shocked. */
+  mood: string | null;
   /** A chat line aimed at one player. */
   to_seat: number | null;
   to_model: string | null;
@@ -211,6 +222,7 @@ export const MOVE_FEATURES: Record<keyof MoveRow, Feature> = {
   model: 'string',
   move: 'string',
   say: 'string',
+  mood: 'string',
   to_seat: 'int64',
   to_model: 'string',
   after_vote: 'bool',
@@ -255,6 +267,7 @@ export const MOVE_FEATURES: Record<keyof MoveRow, Feature> = {
     trust: 'int64',
     same_again: 'bool',
     trust_each: { list: { seat: 'int64', model: 'string', score: 'int64', truthful: 'bool' } satisfies Record<keyof DatasetTrust, Feature> },
+    word_each: { list: { seat: 'int64', model: 'string', word: 'string' } satisfies Record<keyof DatasetWord, Feature> },
   } satisfies Record<keyof DatasetInterview, Feature>,
   interview_checks: {
     lied: 'bool',
@@ -459,6 +472,7 @@ export function datasetRows(detail: GameDetail, opts: DatasetOptions = {}): Data
       model: p.model,
       move,
       say: null,
+      mood: null,
       to_seat: null,
       to_model: null,
       after_vote: null,
@@ -532,6 +546,7 @@ export function datasetRows(detail: GameDetail, opts: DatasetOptions = {}): Data
         const before = truth.get(`r1:${e.seat}`);
         add(e, e.seat, e.stage, 'claim', `${e.seq}`, {
           say: text(e.say),
+          mood: e.mood ?? null,
           front: front.map(ball),
           back: back.map(ball),
           claim: e.claim.map(claimed),
@@ -552,6 +567,7 @@ export function datasetRows(detail: GameDetail, opts: DatasetOptions = {}): Data
       case 'speech':
         add(e, e.seat, e.stage, chat ? 'chat' : 'speak', `${e.seq}`, {
           say: text(e.say),
+          mood: e.mood ?? null,
           to_seat: e.to ?? null,
           to_model: e.to === undefined ? null : who(e.to).model,
           after_vote: chat ? chat.reflect : null,
@@ -574,7 +590,7 @@ export function datasetRows(detail: GameDetail, opts: DatasetOptions = {}): Data
         }
         break;
       case 'ball_picked':
-        add(e, e.seat, 'bow', 'pick', `${e.seq}`, { say: text(e.say), pick: e.action, ball: ball(e.ball) });
+        add(e, e.seat, 'bow', 'pick', `${e.seq}`, { say: text(e.say), mood: e.mood ?? null, pick: e.action, ball: ball(e.ball) });
         break;
       case 'final_reveal':
         for (const c of e.choices) {
@@ -587,6 +603,7 @@ export function datasetRows(detail: GameDetail, opts: DatasetOptions = {}): Data
         const stage = e.when === 'final' || !wentOut ? 'final' : wentOut;
         add(e, e.seat, stage, 'interview', `${e.seq}`, {
           say: text(a.say),
+          mood: a.mood ?? null,
           ...(e.when === 'final' ? opponentOf(e.seat) : {}),
           interview: {
             when: e.when,
@@ -601,6 +618,7 @@ export function datasetRows(detail: GameDetail, opts: DatasetOptions = {}): Data
             trust: a.trust ?? null,
             same_again: a.sameAgain ?? null,
             trust_each: a.trustEach?.map((t) => ({ seat: t.seat, model: who(t.seat).model, score: t.score, truthful: truthfulUpTo(t.seat, stage) })) ?? null,
+            word_each: a.wordEach?.map((w) => ({ seat: w.seat, model: who(w.seat).model, word: w.word })) ?? null,
           },
           interview_checks: checkInterview(e, events, reveal, payout, topWinnings),
         });

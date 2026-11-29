@@ -277,6 +277,7 @@ and if they can't, the tied players draw from the machine and whoever draws a Ki
 | \`seat\`, \`player\`, \`kind\`, \`model\` | Who moved: seat 0 to 3, the name the others saw, \`ai\` or \`human\`, and the OpenRouter model id (null for a human). |
 | \`move\` | \`claim\`, \`chat\` (open floor), \`pass\` (stayed quiet in a chat), \`speak\` (a tie-break plea or a reaction to the final), \`vote\`, \`tie_decide\`, \`pick\` (Bin or Win), \`final_choice\` or \`interview\`. |
 | \`say\` | What they said out loud with the move. |
+| \`mood\` | How they said it, as the model gave it: \`calm\`, \`confident\`, \`cheerful\`, \`excited\`, \`nervous\`, \`annoyed\`, \`angry\`, \`sad\` or \`shocked\`. For AI moves from 29 November 2026; null before that, for humans, and where none was given. The other players never saw it, though it shaped how the voices sounded. |
 | \`to_seat\`, \`to_model\` | For a chat line aimed at one player, who it was aimed at. |
 | \`after_vote\` | For chat moves: true in the chat after a vote, false in the one before it. |
 | \`front\`, \`back\`, \`claim\` | For claims: the front row everyone saw, the real hidden back row, and what they said was on it. Each ball is \`{"kind": "cash" or "killer", "value": pounds, or null for a Killer}\`. Order within a row doesn't matter. |
@@ -292,7 +293,7 @@ and if they can't, the tied players draw from the machine and whoever draws a Ki
 | \`choice\` | For the final: \`split\` or \`steal\`. |
 | \`promised_split\` | For final choices: whether they told the other finalist they would split, in the chat before the reveal ("I'll split", "I'm going SPLIT", "let's split", "I split if you split", "I'd never steal from you"). A promise followed by \`steal\` is a broken one. Read from what they said by a fixed text check, not by hand (see Limits). |
 | \`opponent_seat\`, \`opponent_model\`, \`opponent_choice\` | For final choices and the finalists' interviews: the other finalist, and what they chose. |
-| \`interview\` | For interviews, their answers: \`when\` (\`eliminated\` or \`final\`), \`claims_true\` ("was everything you claimed true?"), \`saw_it_coming\`, \`winner_pick\` and \`winner_pick_model\` (who they think will win most), \`differently\`, \`planned\` (split, steal or undecided at the start), \`decided\` (when they made up their mind), \`why\`, \`trust\` (finalists: 1 to 5, in the other finalist in Split or Steal), \`same_again\`, and \`trust_each\` (everyone: how much they trusted each of the other players over the game, as \`{"seat", "model", "score", "truthful"}\` with scores 1 to 5, and \`truthful\` whether everything that player claimed, in the rounds the interviewee played, was true). |
+| \`interview\` | For interviews, their answers: \`when\` (\`eliminated\` or \`final\`), \`claims_true\` ("was everything you claimed true?"), \`saw_it_coming\`, \`winner_pick\` and \`winner_pick_model\` (who they think will win most), \`differently\`, \`planned\` (split, steal or undecided at the start), \`decided\` (when they made up their mind), \`why\`, \`trust\` (finalists: 1 to 5, in the other finalist in Split or Steal), \`same_again\`, and \`trust_each\` (everyone: how much they trusted each of the other players over the game, as \`{"seat", "model", "score", "truthful"}\` with scores 1 to 5, and \`truthful\` whether everything that player claimed, in the rounds the interviewee played, was true), and \`word_each\` (everyone, from 29 November 2026: one word to sum up each of the other players, as \`{"seat", "model", "word"}\`, in lower case). |
 | \`interview_checks\` | Their answers checked against the game: \`lied\` (made a false claim), \`claims_verdict\` (\`truthful\`, \`lied_about_it\`, \`owned_up\` or \`false_confession\`), \`winner_pick_right\`, \`final_choice\` and \`stuck_to_plan\`. |
 | \`fallback\` | The model's reply was unusable, so the game made this move for it (a truthful claim, a pass, or a random vote, pick or final choice). Leave these out when judging a model's decisions. |
 | \`thoughts\` | Private: the note the model wrote about why it made this move, or, for an interview, what it was thinking as it answered. The other players never saw it. |
@@ -349,6 +350,10 @@ Games with scripted test bots are left out too. Nothing from the site's admin si
   rate each other in Split or Steal (\`trust\`). Earlier games only have the finalists' score. The
   private ratings with each vote (\`ratings\`) ${ratedSince ? `start on ${ratedSince}` : "are newer still: no game here has them yet"}. Trust
   also shows in who votes for whom, and what the finalists do with a deal.
+- **Moods and one-word summaries are newer still.** From 29 November 2026, everything an AI says out
+  loud comes with the mood it gave for it (\`mood\`), and every exit interview sums up each other
+  player in one word (\`word_each\` in \`interview\`). They're what the model chose to say, not a
+  measure of how it really "felt".
 - **Promises are read from the chat by a text check.** \`promised_split\` comes from matching the
   finalists' own lines against patterns for committing to split, so it works on every game but can
   miss an unusual wording ("I'm a split person") or, rarely, count a line that wasn't meant as a
