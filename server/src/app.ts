@@ -27,16 +27,17 @@ export interface AppDeps {
 /**
  * Browser-side defences. The page loads only its own script (no inline code),
  * so script-src can be strict; styles allow inline for React's style attributes,
- * plus Google Fonts.
+ * plus Google Fonts. The natural voices compile WebAssembly (served from here) and
+ * download their model from Hugging Face, whose files come from its *.hf.co CDN.
  */
 const SECURITY_HEADERS = {
   'content-security-policy': [
     "default-src 'self'",
-    "script-src 'self'",
+    "script-src 'self' 'wasm-unsafe-eval'",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com",
     "img-src 'self' data:",
-    "connect-src 'self'",
+    "connect-src 'self' https://huggingface.co https://*.hf.co",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -45,7 +46,8 @@ const SECURITY_HEADERS = {
   'x-content-type-options': 'nosniff',
   'x-frame-options': 'DENY',
   'referrer-policy': 'strict-origin-when-cross-origin',
-  'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+  // The microphone is for speaking instead of typing, on this site's own pages only.
+  'permissions-policy': 'camera=(), microphone=(self), geolocation=(), payment=()',
 };
 
 const HEARTBEAT_MS = 15_000;

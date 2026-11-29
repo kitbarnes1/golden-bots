@@ -1,3 +1,5 @@
+import type { Gender } from './cast.js';
+
 // Core domain types shared by the server (engine) and the web client.
 
 export type Ball =
@@ -25,6 +27,10 @@ export interface PlayerInfo {
   model?: string;
   /** Human-friendly model label for the UI, e.g. "Claude Sonnet 4.5". */
   modelLabel?: string;
+  /** AIs and mocks: whether their show name is a woman's or a man's, so their voice can match it. */
+  gender?: Gender;
+  /** AIs and mocks: the Kokoro voice they speak in (e.g. "bf_emma"), the same for every viewer and replay. */
+  voice?: string;
 }
 
 export interface GameOptions {
@@ -36,7 +42,10 @@ export interface GameOptions {
   reflectSeconds: number;
   /** Most messages in any one chat, so fast models can't run up a big bill. */
   chatMaxMessages: number;
-  /** If true, AI contestants are named after their model; otherwise they get show-style first names. */
+  /**
+   * If true, each AI is told which model every other contestant is ("Ben (Claude Sonnet 5.5)").
+   * Either way they all play under show-style first names. (Before November 2026 this named them after their models.)
+   */
   revealModelNames: boolean;
   /** With a human seated: after each thing an AI says, wait for them to click Continue. */
   readAtMyPace: boolean;

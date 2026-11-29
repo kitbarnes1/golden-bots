@@ -23,5 +23,13 @@
     "typecheck": "npm run typecheck --workspaces --if-present && tsc -p scripts",
     "export-dataset": "tsx scripts/export-dataset.ts",
     "build-space": "tsx scripts/build-space.ts"
+  },
+  "overrides": {
+    "sharp": "$sharp",
+    "onnxruntime-node": "$onnxruntime-node"
+  },
+  "devDependencies": {
+    "sharp": "file:./stubs/sharp",
+    "onnxruntime-node": "file:./stubs/onnxruntime-node"
   }
 }

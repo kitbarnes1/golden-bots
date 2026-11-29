@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { GOLDEN_BANK, formatMoney, type ActionRequest, type Ball, type PlayerInfo } from '@gb/shared';
+import { MicButton } from './MicButton';
 
 interface Props {
   request: ActionRequest;
@@ -65,6 +66,7 @@ function ClaimForm({
   );
   const [claim, setClaim] = useState<string[]>(truth);
   const [say, setSay] = useState('');
+  const sayId = useId();
   useEffect(() => setClaim(truth), [truth]);
   const honest = claim.every((c, i) => c === truth[i]);
 
@@ -92,10 +94,14 @@ function ClaimForm({
         ))}
         <span className={`badge ${honest ? 'badge--truth' : 'badge--lie'}`}>{honest ? 'Telling the truth' : 'Bluffing'}</span>
       </div>
-      <label className="field">
-        <span>What do you say? (optional)</span>
-        <textarea value={say} onChange={(e) => setSay(e.target.value)} maxLength={500} rows={2} />
-      </label>
+      {/* The microphone sits outside the label, which would otherwise belong to it rather than the text box. */}
+      <div className="field">
+        <span className="field__head">
+          <label htmlFor={sayId}>What do you say? (optional)</label>
+          <MicButton value={say} onChange={setSay} />
+        </span>
+        <textarea id={sayId} value={say} onChange={(e) => setSay(e.target.value)} maxLength={500} rows={2} />
+      </div>
       <button className="btn btn--gold" disabled={busy}>
         Announce
       </button>
@@ -105,6 +111,7 @@ function ClaimForm({
 
 function SpeakForm({ prompt, busy, onSubmit }: { prompt: string; busy: boolean; onSubmit: (r: unknown) => void }) {
   const [say, setSay] = useState('');
+  const sayId = useId();
   return (
     <form
       onSubmit={(e) => {
@@ -113,10 +120,13 @@ function SpeakForm({ prompt, busy, onSubmit }: { prompt: string; busy: boolean; 
       }}
     >
       <p>{prompt}</p>
-      <label className="field">
-        <span>Say something to the table</span>
-        <textarea value={say} onChange={(e) => setSay(e.target.value)} maxLength={500} rows={3} autoFocus />
-      </label>
+      <div className="field">
+        <span className="field__head">
+          <label htmlFor={sayId}>Say something to the table</label>
+          <MicButton value={say} onChange={setSay} />
+        </span>
+        <textarea id={sayId} value={say} onChange={(e) => setSay(e.target.value)} maxLength={500} rows={3} autoFocus />
+      </div>
       <button className="btn btn--gold" disabled={busy || !say.trim()}>
         Speak
       </button>

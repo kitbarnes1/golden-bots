@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "@gb/shared": "*",
+    "@huggingface/transformers": "3.8.1",
+    "kokoro-js": "1.2.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-router": "^7.9.4"

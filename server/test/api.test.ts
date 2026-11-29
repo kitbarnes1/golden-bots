@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { splitPromises, TRUST_HUMANS_KEY } from '@gb/shared';
+import { HOST_VOICE, SHOW_NAMES, splitPromises, TRUST_HUMANS_KEY, voiceById } from '@gb/shared';
 import type {
   ActionRequest,
   CreateGameResponse,
@@ -160,6 +160,44 @@ describe('API', () => {
       payload: { seats: [{ kind: 'human' }, { kind: 'human' }, { kind: 'mock', model: 'mock/chaos' }, { kind: 'mock', model: 'mock/chaos' }] },
     });
     expect(twoHumans.statusCode).toBe(400);
+  });
+
+  it('casts every AI and mock under a show name, with a voice to match, the same for the same seed', async () => {
+    const create = async (seed: number) => {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/games',
+        payload: {
+          seats: [{ kind: 'human', name: 'Kit' }, ...mocks.slice(1).map((model) => ({ kind: 'mock', model }))],
+          options: { readAtMyPace: false, seed },
+        },
+      });
+      const { id } = res.json<CreateGameResponse>();
+      // The cast is in the game_started event, so every viewer and every replay gets the same names and voices.
+      const started = (await getGame(id)).events.find((e) => e.type === 'game_started') as Extract<GameEvent, { type: 'game_started' }>;
+      manager.abort(id);
+      await waitFor(() => !manager.isRunning(id));
+      return started.players;
+    };
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const players = await create(seed);
+      const human = players.find((p) => p.kind === 'human')!;
+      expect(human).toMatchObject({ name: 'Kit' });
+      expect(human.voice).toBeUndefined();
+      const bots = players.filter((p) => p.kind === 'mock');
+      expect(bots).toHaveLength(3);
+      for (const p of bots) {
+        const cast = SHOW_NAMES.find((n) => n.name === p.name);
+        expect(cast, p.name).toBeDefined();
+        expect(p.gender).toBe(cast!.gender);
+        expect(voiceById(p.voice)?.gender).toBe(p.gender);
+        expect(p.voice).not.toBe(HOST_VOICE.id);
+        expect(p.modelLabel).toMatch(/\(mock\)$/);
+      }
+      expect(new Set(bots.map((p) => p.voice)).size).toBe(3);
+      expect(new Set(players.map((p) => p.name)).size).toBe(4);
+      expect(await create(seed)).toEqual(players);
+    }
   });
 
   it('gives a human who leaves their name blank a proper name, not "You"', async () => {
@@ -434,8 +472,15 @@ describe('API', () => {
 
   it('sends browser security headers on every response', async () => {
     const res = await app.inject('/api/info');
-    expect(res.headers['content-security-policy']).toContain("script-src 'self'");
-    expect(res.headers['content-security-policy']).toContain("frame-ancestors 'none'");
+    const csp = String(res.headers['content-security-policy']);
+    // WebAssembly may compile (for the natural voices), but never JavaScript from strings.
+    expect(csp).toContain("script-src 'self' 'wasm-unsafe-eval';");
+    expect(csp).not.toMatch(/'unsafe-eval'/);
+    // The only other place the page may fetch from is Hugging Face, for the voice model.
+    expect(csp).toContain("connect-src 'self' https://huggingface.co https://*.hf.co;");
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(res.headers['permissions-policy']).toContain('microphone=(self)');
+    expect(res.headers['permissions-policy']).toContain('camera=()');
     expect(res.headers['x-content-type-options']).toBe('nosniff');
     expect(res.headers['x-frame-options']).toBe('DENY');
     expect(res.headers['referrer-policy']).toBe('strict-origin-when-cross-origin');

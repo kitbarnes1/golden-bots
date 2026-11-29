@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useParams } from 'react-router';
 import type { GameEvent } from '@gb/shared';
 import { ActionPanel } from '../components/ActionPanel';
@@ -15,7 +15,10 @@ import { api, ApiError, errorText, prefs } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { buildView, STAGE_LABELS } from '../lib/gameState';
 import { useGame } from '../lib/useGame';
+import { modelOf } from '../lib/players';
 import { useTitle } from '../lib/useTitle';
+import { lineFor } from '../lib/voice/lines';
+import { speaker, VOICE_MODES, type VoiceMode } from '../lib/voice/speaker';
 
 /** Events that don't change anything on screen, so replays skip straight past them. */
 const SILENT = new Set<GameEvent['type']>(['awaiting_input', 'input_received', 'vote_cast', 'trust', 'chat_pass', 'paused', 'resumed']);
@@ -52,6 +55,9 @@ export function GamePage() {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [tab, setTab] = useState<'stage' | 'rounds' | 'interviews'>('stage');
+  const [voiceMode, setVoiceMode] = useState<VoiceMode>(() => prefs.choice('voices', VOICE_MODES, 'off'));
+  const voiceStatus = useSyncExternalStore(speaker.subscribe, speaker.getStatus);
+  const voicesOn = voiceMode !== 'off';
 
   const shown = useMemo(() => (cursor === null ? events : events.slice(0, cursor)), [events, cursor]);
   const view = useMemo(() => buildView(shown), [shown]);
@@ -94,7 +100,31 @@ export function GamePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [readingSeq]);
 
-  // Replay ticker.
+  // Voices: the speaker follows the chosen mode, and goes quiet when you leave the game.
+  useEffect(() => speaker.setMode(voiceMode), [voiceMode]);
+  useEffect(() => () => speaker.stop(), [id]);
+
+  // Live: read out each new line as it comes in (not the ones from before the page opened, or before voices were on).
+  const liveSpoken = useRef<number | null>(null);
+  useEffect(() => {
+    const last = events.at(-1)?.seq ?? -1;
+    if (game.status !== 'running' || cursor !== null) {
+      liveSpoken.current = null;
+      return;
+    }
+    if (liveSpoken.current !== null && voicesOn) {
+      for (const e of events) {
+        if (e.seq <= liveSpoken.current) continue;
+        const line = lineFor(e, view.players, detail?.viewer.seat);
+        if (line) void speaker.say(line, { live: true });
+      }
+    }
+    liveSpoken.current = last;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [events, game.status, cursor, voicesOn]);
+
+  // Replay ticker. With voices on, each line is read out in full before the replay moves on.
+  const replaySpoken = useRef(-1);
   useEffect(() => {
     if (!playing || cursor === null) return;
     if (cursor >= events.length) {
@@ -107,9 +137,39 @@ export function GamePage() {
       next++;
     }
     const e = events[next];
-    const t = setTimeout(() => setCursor(next + 1), e ? replayDelay(e, speed) : 0);
-    return () => clearTimeout(t);
-  }, [playing, cursor, events, speed, showThoughts]);
+    const justShown = events[cursor - 1];
+    const line = voicesOn && justShown && justShown.seq > replaySpoken.current ? lineFor(justShown, view.players, detail?.viewer.seat) : null;
+    let cancelled = false;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const advance = () => {
+      if (!cancelled) setCursor(next + 1);
+    };
+    if (line) {
+      replaySpoken.current = justShown!.seq;
+      void speaker.say(line).then(() => {
+        if (!cancelled) t = setTimeout(advance, 300 / speed);
+      });
+      // Make the next line while this one plays, so it's ready the moment it comes up.
+      for (let i = cursor; i < Math.min(events.length, cursor + 60); i++) {
+        const upcoming = lineFor(events[i], view.players, detail?.viewer.seat);
+        if (upcoming) {
+          speaker.prefetch(upcoming);
+          break;
+        }
+      }
+    } else {
+      t = setTimeout(advance, e ? replayDelay(e, speed) : 0);
+    }
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playing, cursor, events, speed, showThoughts, voicesOn]);
+  // Pausing or skipping to the end stops the line being read.
+  useEffect(() => {
+    if (!playing) speaker.stop();
+  }, [playing]);
 
   const [feedBox, setFeedBox] = useState<HTMLElement | null>(null);
   useFillScreen(feedBox);
@@ -190,6 +250,25 @@ export function GamePage() {
             />
             Reveal hidden balls
           </label>
+          <label className="toggle" title="Read the host and the contestants out loud. Natural voices run in your browser.">
+            Voices
+            <select
+              aria-label="Voices"
+              value={voiceMode}
+              onChange={(e) => {
+                const mode = e.target.value as VoiceMode;
+                setVoiceMode(mode);
+                prefs.setChoice('voices', mode);
+                // This change is a click, which is when browsers let a page start playing sound.
+                speaker.setMode(mode);
+                speaker.unlock();
+              }}
+            >
+              <option value="off">Off</option>
+              <option value="natural">Natural</option>
+              <option value="basic">Basic</option>
+            </select>
+          </label>
           {!live && (
             <span className="replay">
               {replaying ? (
@@ -218,6 +297,7 @@ export function GamePage() {
                 <button
                   className="btn btn--small"
                   onClick={() => {
+                    replaySpoken.current = -1;
                     setCursor(1);
                     setPlaying(true);
                   }}
@@ -252,6 +332,7 @@ export function GamePage() {
         </p>
       )}
       {live && !game.connected && <p className="notice">Reconnecting to the live game…</p>}
+      <VoiceNotice mode={voiceMode} status={voiceStatus} />
 
       <div className="game__layout">
         <div className="game__stage">
@@ -399,6 +480,25 @@ export function GamePage() {
   );
 }
 
+/** How the voices are getting on: downloading, not possible here, or waiting for a tap before the browser allows sound. */
+function VoiceNotice({ mode, status }: { mode: VoiceMode; status: ReturnType<typeof speaker.getStatus> }) {
+  if (mode === 'off') return null;
+  const mb = (n: number) => Math.round(n / 1_000_000);
+  if (mode === 'natural' && status.natural === 'loading') {
+    return (
+      <p className="notice" role="status">
+        Downloading the natural voices{status.total > 0 ? `: ${mb(status.loaded)} of ${mb(status.total)} MB` : '…'}. This happens once:
+        after that they load from your browser.
+      </p>
+    );
+  }
+  if (mode === 'natural' && status.natural === 'failed') {
+    return <p className="notice">Natural voices can't run on this device, so your browser's basic voices are reading instead.</p>;
+  }
+  if (status.needsTap) return <p className="notice">Tap or click anywhere on the page to let the voices speak.</p>;
+  return null;
+}
+
 function Summary({ view, interviews, onInterviews }: { view: ReturnType<typeof buildView>; interviews: number; onInterviews: () => void }) {
   return (
     <section className="summary">
@@ -406,7 +506,8 @@ function Summary({ view, interviews, onInterviews }: { view: ReturnType<typeof b
       <ol>
         {finishingOrder(view.seats).map((s) => (
           <li key={s.info.seat}>
-            <strong>{s.info.name}</strong> {outcome(s)}
+            <strong>{s.info.name}</strong>
+            {modelOf(s.info) && <span className="muted"> ({modelOf(s.info)})</span>} {outcome(s)}
           </li>
         ))}
       </ol>

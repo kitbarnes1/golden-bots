@@ -1,7 +1,9 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
   DEFAULT_OPTIONS,
+  SHOW_NAMES,
   canSee,
+  castVoices,
   type CreateGameRequest,
   type CreateGameResponse,
   type GameEvent,
@@ -70,8 +72,6 @@ const FIRST_JOIN_GRACE_MS = 15_000;
 /** OpenRouter ids look like "org/model", optionally with a ":variant" such as ":free". */
 const MODEL_ID = /^[\w.-]+\/[\w.:-]+$/;
 
-const ANON_NAMES = ['Ava', 'Ben', 'Cleo', 'Dev', 'Ezra', 'Fran', 'Gus', 'Hana', 'Ivo', 'Jade', 'Kofi', 'Lena'];
-
 export interface Logger {
   info: (obj: unknown, msg?: string) => void;
   warn: (obj: unknown, msg?: string) => void;
@@ -114,7 +114,7 @@ export class GameManager {
     // Random seating, so nobody always speaks first.
     const order = shuffle(seats.map((_, i) => i), rng);
     const seated = order.map((i) => seats[i]!);
-    const players = this.namePlayers(seated, options, rng);
+    const players = this.namePlayers(seated, rng);
 
     const id = randomUUID();
     const abort = new AbortController();
@@ -397,7 +397,7 @@ export class GameManager {
     };
   }
 
-  private namePlayers(seats: SeatSpec[], options: GameOptions, rng: () => number): PlayerInfo[] {
+  private namePlayers(seats: SeatSpec[], rng: () => number): PlayerInfo[] {
     const taken = new Set<string>();
     const unique = (base: string) => {
       let name = base;
@@ -410,22 +410,36 @@ export class GameManager {
     seats.forEach((s, i) => {
       if (s.kind === 'human' && s.name) names[i] = unique(s.name);
     });
-    const anon = shuffle(
-      ANON_NAMES.filter((n) => !taken.has(n.toLowerCase())),
+    // Everyone else plays under a show-style first name (a human who gave none too); the model is shown underneath.
+    const cast = shuffle(
+      SHOW_NAMES.filter((n) => !taken.has(n.name.toLowerCase())),
       rng,
     );
-    // No name given: the show names them, as it does the AIs when model names are hidden.
-    seats.forEach((s, i) => {
-      if (s.kind === 'human' && !s.name) names[i] = unique(anon.shift()!);
+    const castAs = seats.map((s) => (s.kind === 'human' && s.name ? undefined : cast.shift()!));
+    castAs.forEach((c, i) => {
+      if (c) names[i] = unique(c.name);
     });
+    // A voice for each AI and mock, matching their name. Humans speak for themselves, so get none.
+    const speakers = seats.flatMap((s, i) => (s.kind === 'human' ? [] : [i]));
+    const voices = castVoices(
+      speakers.map((i) => castAs[i]!.gender),
+      rng,
+    );
     return seats.map((s, seat): PlayerInfo => {
       if (s.kind === 'human') return { seat, name: names[seat]!, kind: 'human' };
       const label =
         s.kind === 'mock'
           ? MOCK_STRATEGIES.find((m) => m.id === s.model)!.name
           : this.catalog.label(s.model!);
-      const shown = options.revealModelNames ? label.replace(/ \(mock\)$/, '') : anon.shift()!;
-      return { seat, name: unique(shown), kind: s.kind, model: s.model!, modelLabel: label };
+      return {
+        seat,
+        name: names[seat]!,
+        kind: s.kind,
+        model: s.model!,
+        modelLabel: label,
+        gender: castAs[seat]!.gender,
+        voice: voices[speakers.indexOf(seat)]!,
+      };
     });
   }
 }

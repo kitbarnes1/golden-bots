@@ -1,0 +1,7 @@
+{
+  "name": "sharp",
+  "version": "0.0.0-not-installed",
+  "private": true,
+  "description": "Stands in for sharp, which @huggingface/transformers lists for Node. The voices only use transformers in the browser, so the real package is never needed.",
+  "main": "index.js"
+}

@@ -208,6 +208,24 @@ describe('LlmAgent', () => {
     });
   });
 
+  it("tells each AI which model the others are only when that's switched on", () => {
+    const cast: PlayerInfo[] = [
+      { seat: 0, name: 'Ben', kind: 'ai', model: 'anthropic/claude-sonnet-5.5', modelLabel: 'Claude Sonnet 5.5' },
+      { seat: 1, name: 'Ava', kind: 'ai', model: 'openai/gpt-6', modelLabel: 'GPT-6' },
+      { seat: 2, name: 'Theo', kind: 'mock', model: 'mock/honest', modelLabel: 'Honest Abe (mock)' },
+      { seat: 3, name: 'Kit', kind: 'human' },
+    ];
+    const told = systemPrompt({ ...ctx, players: cast, options: { ...ctx.options, revealModelNames: true } });
+    expect(told).toContain('You are Ben,');
+    expect(told).toContain('Everyone knows you are the AI model Claude Sonnet 5.5.');
+    expect(told).toContain('Your opponents are Ava (the AI model GPT-6), Theo (a simple scripted bot) and Kit (a human player).');
+    expect(told).not.toContain('They may be other AI models or humans');
+
+    const hidden = systemPrompt({ ...ctx, players: cast, options: { ...ctx.options, revealModelNames: false } });
+    expect(hidden).toContain('Your opponents are Ava, Theo and Kit. They may be other AI models or humans.');
+    expect(hidden).not.toMatch(/GPT-6|Claude|scripted|human player/);
+  });
+
   it('builds prompts that include private info only for the right player', () => {
     const sys = systemPrompt(ctx);
     expect(sys).toContain('You are Claude Sonnet 4.5');
