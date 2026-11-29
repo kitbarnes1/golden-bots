@@ -640,6 +640,24 @@ export class Db {
     };
   }
 
+  /**
+   * Each model's average time per move, in seconds, from every AI move with a timing (at least
+   * `minMoves` of them), so the Play page can warn about models that are slow to think.
+   */
+  moveSeconds(minMoves = 5): Map<string, number> {
+    const rows = this.sql
+      .prepare(
+        `SELECT p.model AS model, AVG(e.body ->> '$.usage.latencyMs') AS ms, COUNT(*) AS n
+         FROM game_events e
+         JOIN game_players p ON p.game_id = e.game_id AND p.seat = e.body ->> '$.seat'
+         WHERE e.type = 'thoughts' AND p.kind = 'ai' AND e.body ->> '$.usage.latencyMs' IS NOT NULL
+         GROUP BY p.model
+         HAVING n >= ?`,
+      )
+      .all(minMoves) as { model: string; ms: number }[];
+    return new Map(rows.map((r) => [r.model, Math.round(r.ms / 100) / 10]));
+  }
+
   getSetting(name: string): string | undefined {
     const row = this.sql.prepare('SELECT value FROM settings WHERE name = ?').get(name) as { value: string } | undefined;
     return row?.value;

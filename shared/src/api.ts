@@ -199,6 +199,8 @@ export interface ModelOption {
   openWeights?: boolean;
   /** When OpenRouter added it, ms since 1970. */
   released?: number;
+  /** How long it takes over a move on average, in seconds, from games played here (when there are enough). */
+  moveSeconds?: number;
 }
 
 export interface MockStrategy {
