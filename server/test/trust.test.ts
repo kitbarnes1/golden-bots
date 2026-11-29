@@ -199,3 +199,37 @@ describe('trust grid in the leaderboard', () => {
     }
   });
 });
+
+describe('one-word summaries in the leaderboard', () => {
+  const words = (seat: number, list: [number, string][]): GameEventBody => ({
+    type: 'interview',
+    seat,
+    when: 'eliminated',
+    answers: { say: '', claimsTrue: true, wordEach: list.map(([rated, word]) => ({ seat: rated, word })) },
+  });
+
+  it('counts the words used for each model across games, most used first, humans only when asked', () => {
+    const db = new Db(':memory:');
+    try {
+      playGame(db, [ai('a/one'), ai('b/two'), ai('c/three'), human('kit')], [
+        words(0, [[1, 'slippery'], [2, 'honest'], [3, 'quiet']]),
+        words(2, [[1, 'slippery'], [0, 'sharp']]),
+      ]);
+      playGame(db, [ai('b/two'), ai('a/one'), ai('c/three'), ai('d/four')], [words(1, [[0, 'Bold'], [2, 'honest']])]);
+      playGame(db, [ai('b/two'), ai('a/one'), ai('c/three'), ai('d/four')], [words(1, [[0, 'liar']])], { ranked: false });
+
+      const board = db.leaderboard({ includeUnranked: false, includeHumans: false });
+      expect(board.words.filter((w) => w.about === 'b/two')).toEqual([
+        { about: 'b/two', word: 'slippery', count: 2 },
+        { about: 'b/two', word: 'bold', count: 1 },
+      ]);
+      expect(board.words.find((w) => w.about === 'c/three')).toEqual({ about: 'c/three', word: 'honest', count: 2 });
+      expect(board.words.some((w) => w.about === TRUST_HUMANS_KEY || w.word === 'liar')).toBe(false);
+
+      const withHumans = db.leaderboard({ includeUnranked: false, includeHumans: true });
+      expect(withHumans.words.filter((w) => w.about === TRUST_HUMANS_KEY)).toEqual([{ about: TRUST_HUMANS_KEY, word: 'quiet', count: 1 }]);
+    } finally {
+      db.close();
+    }
+  });
+});

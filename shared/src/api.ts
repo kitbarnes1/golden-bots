@@ -155,11 +155,21 @@ export interface TrustPair {
   ratings: number;
 }
 
+/** How often a word was used to sum up a contestant in the other players' exit interviews. */
+export interface WordCount {
+  /** Who it was said about: a leaderboard row key (or TRUST_HUMANS_KEY). */
+  about: string;
+  word: string;
+  count: number;
+}
+
 export interface LeaderboardResponse {
   rows: LeaderboardRow[];
   totalGames: number;
   /** Who trusts whom, per pair of contestants and source. */
   trust: TrustPair[];
+  /** The words others used for each contestant, most used first. */
+  words: WordCount[];
 }
 
 export interface ModelOption {

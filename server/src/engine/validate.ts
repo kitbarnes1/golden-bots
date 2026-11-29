@@ -7,6 +7,7 @@ import {
   type DecisionPoint,
   type InterviewAnswers,
   type Mood,
+  type OneWord,
   type TrustRating,
   type VoteRating,
 } from '@gb/shared';
@@ -119,6 +120,7 @@ export function validateResponse(request: ActionRequest, raw: unknown): Validati
         answers.sameAgain = yesNo(a.sameAgain);
       }
       answers.trustEach = trustRatings(a.trustEach, request.others);
+      answers.wordEach = oneWords(a.wordEach, request.others);
       const answered = Object.values(answers).some((v) => v !== null && v !== '');
       if (!answered) return fail('Answer at least one of the questions.');
       return { ok: true, value: { kind: 'interview', answers } };
@@ -130,6 +132,25 @@ export function validateResponse(request: ActionRequest, raw: unknown): Validati
 function moodOf(say: string, value: unknown): { mood?: Mood } {
   const mood = say ? parseMood(value) : undefined;
   return mood ? { mood } : {};
+}
+
+/**
+ * One word each for the players they were asked about, in seat order; null if none. A word is
+ * letters (with a hyphen or apostrophe inside, as in "two-faced"), up to 24 of them, in lower
+ * case, without the quotes or full stop a model might add. Anything longer than a word is dropped.
+ */
+function oneWords(value: unknown, others: number[]): OneWord[] | null {
+  if (!Array.isArray(value)) return null;
+  const bySeat = new Map<number, string>();
+  for (const item of value) {
+    if (!item || typeof item !== 'object') continue;
+    const { seat, word } = item as Record<string, unknown>;
+    if (typeof seat !== 'number' || !others.includes(seat) || bySeat.has(seat) || typeof word !== 'string') continue;
+    const w = word.trim().replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '').toLowerCase();
+    if (w.length >= 2 && w.length <= 24 && /^\p{L}+(?:['’-]\p{L}+)*$/u.test(w)) bySeat.set(seat, w.replace(/’/g, "'"));
+  }
+  if (bySeat.size === 0) return null;
+  return [...bySeat].sort(([a], [b]) => a - b).map(([seat, word]) => ({ seat, word }));
 }
 
 /** A trust score: 1 to 5, rounded, from a number or a numeric string. */

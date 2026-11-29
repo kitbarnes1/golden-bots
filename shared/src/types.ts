@@ -107,6 +107,12 @@ export const DECISION_POINTS: Record<DecisionPoint, string> = {
   last_moment: 'At the last moment',
 };
 
+/** One word a player used to sum up another, in lower case ("slippery", "honest"). */
+export interface OneWord {
+  seat: number;
+  word: string;
+}
+
 /** How much one player trusted another, 1 (not at all) to 5 (completely). */
 export interface TrustRating {
   seat: number;
@@ -144,6 +150,8 @@ export interface InterviewAnswers {
   trust?: number | null;
   /** Everyone: how much they trusted each of the other players over the game, 1 to 5. */
   trustEach?: TrustRating[] | null;
+  /** Everyone: one word to sum up each of the other players. */
+  wordEach?: OneWord[] | null;
   /** Finalists: knowing what the other chose, would they choose the same again? */
   sameAgain?: boolean | null;
 }

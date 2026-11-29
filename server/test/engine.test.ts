@@ -867,6 +867,8 @@ describe('exit interviews', () => {
         sameAgain: 'yes',
         // Kept: one score each for the players asked about, 1 to 5, in seat order.
         trustEach: [{ seat: 3, score: '4' }, { seat: 2, score: 9 }, { seat: 0, score: 3 }, { seat: 3, score: 1 }, { seat: 1, score: 'lots' }],
+        // Kept: a single word, tidied up, for the players asked about. More than a word, or themselves, is dropped.
+        wordEach: [{ seat: 3, word: ' "Slippery." ' }, { seat: 2, word: 'a bit of a snake' }, { seat: 1, word: 'Two-faced' }, { seat: 0, word: 'me' }],
       },
     );
     expect(out).toEqual({
@@ -884,6 +886,10 @@ describe('exit interviews', () => {
           trustEach: [
             { seat: 2, score: 5 },
             { seat: 3, score: 4 },
+          ],
+          wordEach: [
+            { seat: 1, word: 'two-faced' },
+            { seat: 3, word: 'slippery' },
           ],
         },
       },
