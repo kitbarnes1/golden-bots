@@ -529,7 +529,24 @@ export class Db {
       )
       .all({ humans: TRUST_HUMANS_KEY }) as Row[];
 
+    // The words each contestant was summed up with in the others' exit interviews.
+    const words = this.sql
+      .prepare(
+        `SELECT CASE WHEN d.kind = 'human' THEN :humans ELSE d.player_key END AS about,
+           LOWER(w.value ->> '$.word') AS word, COUNT(*) AS n
+         FROM game_events e
+         JOIN games g ON g.id = e.game_id
+         JOIN json_each(e.body, '$.answers.wordEach') w
+         JOIN game_players r ON r.game_id = e.game_id AND r.seat = e.body ->> '$.seat'
+         JOIN game_players d ON d.game_id = e.game_id AND d.seat = w.value ->> '$.seat'
+         WHERE e.type = 'interview' AND ${pairFilter.join(' AND ')}
+         GROUP BY about, word
+         ORDER BY about, n DESC, word`,
+      )
+      .all({ humans: TRUST_HUMANS_KEY }) as Row[];
+
     return {
+      words: words.map((w) => ({ about: w.about as string, word: w.word as string, count: num(w.n) })),
       rows: rows.map(
         (r): LeaderboardRow => ({
           key: r.key as string,

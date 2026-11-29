@@ -3,6 +3,7 @@ import { formatMoney, groupRows, type GroupBy, type LeaderboardResponse, type Le
 import { CompareChart } from '../components/CompareChart';
 import { RankChart } from '../components/RankChart';
 import { TrustGrid } from '../components/TrustGrid';
+import { WordMaps } from '../components/WordMaps';
 import { api, errorText, prefs } from '../lib/api';
 import { useTitle } from '../lib/useTitle';
 
@@ -301,6 +302,19 @@ export function LeaderboardPage() {
             onSelect={setHighlight}
             column={grouping.column}
           />
+
+          {data.words.length > 0 && (
+            <section className="card">
+              <div className="card__head">
+                <h2>In a word</h2>
+              </div>
+              <p className="muted small lb__trust-note">
+                In their exit interviews, the AIs sum up each player they played with in one word. These are the words used for
+                each {grouped ? 'group' : 'model'}, bigger the more often they were said.
+              </p>
+              <WordMaps words={data.words} rows={data.rows} shown={shown} groupBy={groupBy} highlight={selected} onSelect={setHighlight} />
+            </section>
+          )}
 
           {data.trust.length > 0 && (
             <section className="card">

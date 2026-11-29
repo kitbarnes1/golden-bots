@@ -320,7 +320,8 @@ function interviewTask(request: Extract<ActionRequest, { kind: 'interview' }>, c
   const candid =
     'Your game is over and nothing you say now can change anything, so answer honestly. The other contestants will not hear this.';
   const others = request.others.map((s) => `"${name(p, s)}"`).join(', ');
-  const trustEach = `"trust_each": {"<exact name>": 1 to 5, ...} (how much you trusted each of the other players over the whole game, 1 = not at all, 5 = completely: one score each for ${others})`;
+  const trustEach = `"trust_each": {"<exact name>": 1 to 5, ...} (how much you trusted each of the other players over the whole game, 1 = not at all, 5 = completely: one score each for ${others}),
+ "word_each": {"<exact name>": "<one word>", ...} (one word that sums up each of the other players: one each for ${others})`;
   if (request.when === 'eliminated') {
     const names = request.candidates.map((s) => `"${name(p, s)}"`).join(', ');
     return `EXIT INTERVIEW: you have been voted out and leave with nothing. On your way out, the host asks you a few questions. ${candid}

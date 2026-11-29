@@ -122,9 +122,15 @@ export class MockAgent implements Agent {
       seat,
       score: chaos ? 1 + Math.floor(this.rng() * 5) : this.style === 'honest' ? (caught(seat) ? 2 : 4) : caught(seat) ? 1 : 3,
     }));
+    // One word each, in character, following the reveals like the trust scores (chaos's is picked
+    // without the random stream, so the rest of a seeded game plays out as it always has).
+    const words = (seat: number) =>
+      chaos ? CHAOS_WORDS[(seat * 7 + ctx.seat * 3) % CHAOS_WORDS.length]! : this.style === 'honest' ? (caught(seat) ? 'slippery' : 'straight') : caught(seat) ? 'amateur' : 'gullible';
+    const wordEach = request.others.map((seat) => ({ seat, word: words(seat) }));
     if (request.when === 'eliminated') {
       return {
         response: {
+          wordEach,
           say: chaos ? 'Win some, lose some!' : this.style === 'honest' ? 'I played it straight, and that has to count for something.' : 'You had to try, right?',
           mood: chaos ? 'cheerful' : this.style === 'honest' ? 'annoyed' : 'sad',
           claimsTrue,
@@ -149,6 +155,7 @@ export class MockAgent implements Agent {
         decided: chaos ? pickOne(['r2', 'bow', 'final_chat', 'last_moment'] as const, this.rng) : 'before',
         why: mine === 'split' ? 'A promise is a promise.' : 'It was the only way to be sure of the money.',
         trust: chaos ? 1 + Math.floor(this.rng() * 5) : this.style === 'honest' ? (theirs === 'steal' ? 2 : 4) : 1,
+        wordEach,
         sameAgain: chaos ? this.rng() < 0.5 : true,
         trustEach,
       },
@@ -305,6 +312,8 @@ function reactionMood(ctx: AgentContext): Mood {
   if (reveal.outcome === 'both_steal') return 'sad';
   return mine === 'steal' ? 'confident' : 'angry';
 }
+
+const CHAOS_WORDS = ['unpredictable', 'shifty', 'fun', 'baffling', 'sharp', 'boring'];
 
 function reactionLine(ctx: AgentContext): string {
   const reveal = ctx.events.findLast((e): e is Extract<GameEvent, { type: 'final_reveal' }> => e.type === 'final_reveal');

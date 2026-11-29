@@ -557,7 +557,7 @@ function VoteRatings({ ratings, who, truth }: { ratings: VoteRating[]; who: (sea
               {who(r.seat)}
               {truthful !== null && <span className={`badge ${truthful ? 'badge--truth' : 'badge--lie'}`}>{truthful ? 'True' : 'Lie'}</span>}
               <span className="feed__muted">{r.believes === true ? 'believes them' : r.believes === false ? 'doubts them' : ''}</span>
-              {r.trust !== null && <Trust score={r.trust} />}
+              {r.trust !== null && <Trust score={r.trust} label="trust" />}
             </li>
           );
         })}

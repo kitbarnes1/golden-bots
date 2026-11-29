@@ -42,16 +42,28 @@ export function InterviewAnswers({ event, events, who }: { event: InterviewEvent
     }
     if (a.decided) rows.push(['When did you make up your mind?', DECISION_POINTS[a.decided]]);
     if (a.why) rows.push([`Why ${mine ? mine.toUpperCase() : 'that'}?`, a.why]);
-    if (a.trust != null) rows.push([<>In Split or Steal, how much did you trust {other ? who(other.seat) : 'the other finalist'}?</>, <Trust score={a.trust} />]);
+    if (a.trust != null) rows.push([<>In Split or Steal, how much did you trust {other ? who(other.seat) : 'the other finalist'}? (1 to 5)</>, <Trust score={a.trust} />]);
     if (a.sameAgain != null) rows.push(['Knowing their choice, same again?', yesNo(a.sameAgain)]);
   }
   if (a.trustEach?.length) {
     rows.push([
-      'Over the game, how much did you trust each of the others?',
+      'Over the game, how much did you trust each of the others? (1 to 5)',
       <ul className="iv__trust-list">
         {a.trustEach.map((t) => (
           <li key={t.seat}>
             {who(t.seat)} <Trust score={t.score} />
+          </li>
+        ))}
+      </ul>,
+    ]);
+  }
+  if (a.wordEach?.length) {
+    rows.push([
+      'One word for each of the others?',
+      <ul className="iv__trust-list">
+        {a.wordEach.map((w) => (
+          <li key={w.seat}>
+            {who(w.seat)} <span className="iv__word">{w.word}</span>
           </li>
         ))}
       </ul>,
@@ -95,12 +107,21 @@ export function InterviewAnswers({ event, events, who }: { event: InterviewEvent
   );
 }
 
-/** A 1 to 5 trust score as dots. */
-export function Trust({ score }: { score: number }) {
+const TRUST_WORDS = ['', 'not at all', 'a little', 'somewhat', 'a lot', 'completely'];
+
+/** A 1 to 5 trust score: dots, and the score out of 5 so the scale is plain. `label` goes in front ("trust"). */
+export function Trust({ score, label }: { score: number; label?: string }) {
+  const meaning = TRUST_WORDS[score] ?? '';
   return (
-    <span className="iv__trust" aria-label={`${score} out of 5`} title={`${score} out of 5`}>
-      {'●'.repeat(score)}
-      <span className="iv__trust-off">{'●'.repeat(5 - score)}</span>
+    <span className="iv__trust" title={`${score} out of 5: ${meaning} (1 is not at all, 5 is completely)`}>
+      {label && <span className="iv__trust-label">{label}</span>}
+      <span className="iv__trust-dots" aria-hidden>
+        {'●'.repeat(score)}
+        <span className="iv__trust-off">{'●'.repeat(5 - score)}</span>
+      </span>
+      <span className="iv__trust-num">
+        {score}/5<span className="visually-hidden">, {meaning}</span>
+      </span>
     </span>
   );
 }

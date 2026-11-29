@@ -115,6 +115,7 @@ export function interpret(
         why: json.why,
         trust: json.trust,
         trustEach: trustByName(json.trust_each, request.others, players),
+        wordEach: wordsByName(json.word_each, request.others, players),
         sameAgain: json.same_again,
       };
   }
@@ -133,6 +134,18 @@ function trustByName(value: unknown, others: number[], players: PlayerInfo[]): {
       })
     : Object.entries(value);
   return pairs.map(([who, score]) => ({ seat: resolvePlayer(who, others, players), score }));
+}
+
+/** One word for each other player, matched to seats: {"Ava": "slippery"}, or a list with a name in each. */
+function wordsByName(value: unknown, others: number[], players: PlayerInfo[]): { seat: number | undefined; word: unknown }[] | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const pairs: [unknown, unknown][] = Array.isArray(value)
+    ? value.map((v) => {
+        const o = v && typeof v === 'object' ? (v as Record<string, unknown>) : {};
+        return [o.name ?? o.player, o.word];
+      })
+    : Object.entries(value);
+  return pairs.map(([who, word]) => ({ seat: resolvePlayer(who, others, players), word }));
 }
 
 /**
