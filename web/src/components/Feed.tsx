@@ -15,6 +15,7 @@ import { Ball } from './Ball';
 import { InterviewAnswers, Trust } from './Interview';
 import { PlayerCard } from './PlayerCard';
 import { modelOf } from '../lib/players';
+import { VoiceBars } from './Talking';
 
 interface Props {
   events: GameEvent[];
@@ -24,6 +25,8 @@ interface Props {
   viewerSeat?: number;
   /** Who's working on a move right now (live games only). */
   activity?: { seats: number[]; action: string | null };
+  /** The line being heard (or with voices off, the latest thing said), which is picked out. */
+  talk?: { seq: number; audible: boolean } | null | undefined;
   /** Pinned to the bottom of the feed, under the newest line (the Continue button when reading at your own pace). */
   footer?: ReactNode;
 }
@@ -44,7 +47,7 @@ const ACTION_LABELS: Record<string, string> = {
   final_choice: 'choosing split or steal',
 };
 
-export function Feed({ events, players, showThoughts, reveal, viewerSeat, activity, footer }: Props) {
+export function Feed({ events, players, showThoughts, reveal, viewerSeat, activity, talk, footer }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   /** The contestant whose card is open (click a name). */
@@ -120,12 +123,16 @@ export function Feed({ events, players, showThoughts, reveal, viewerSeat, activi
   const items: ReactNode[] = [];
   // Pauses for the player to read at their own pace aren't news; only the ones for being away get a line.
   let reading = false;
+  // The line being heard: a tint behind it, and bars by the name.
+  const heard = (seq: number) => (talk?.seq === seq ? ' feed__speaking' : '');
+  const bars = (seq: number) => talk?.seq === seq && <VoiceBars still={!talk.audible} />;
   for (const e of events) {
     const key = e.seq;
     switch (e.type) {
       case 'host':
         items.push(
-          <div key={key} className="feed__host">
+          <div key={key} className={`feed__host${heard(key)}`}>
+            {bars(key)}
             <span className="feed__host-tag">Host</span> {e.text}
           </div>,
         );
@@ -155,8 +162,9 @@ export function Feed({ events, players, showThoughts, reveal, viewerSeat, activi
         const actual = backRows.get(`${e.stage}:${e.seat}`);
         const verdict = actual && (reveal || e.seat === viewerSeat) ? claimIsTruthful(e.claim, actual) : null;
         items.push(
-          <div key={key} className={`feed__turn${dim(e.seat)}`} style={color(e.seat)}>
+          <div key={key} className={`feed__turn${dim(e.seat)}${heard(key)}`} style={color(e.seat)}>
             <div className="feed__turn-head">
+              {bars(key)}
               {who(e.seat)}
               <span className="feed__claim">
                 claims
@@ -182,8 +190,9 @@ export function Feed({ events, players, showThoughts, reveal, viewerSeat, activi
       }
       case 'speech':
         items.push(
-          <div key={key} className={`feed__turn${dim(e.seat)}`} style={color(e.seat)}>
+          <div key={key} className={`feed__turn${dim(e.seat)}${heard(key)}`} style={color(e.seat)}>
             <div className="feed__turn-head">
+              {bars(key)}
               {who(e.seat)}
               {e.to !== undefined && (
                 <>
@@ -365,8 +374,9 @@ export function Feed({ events, players, showThoughts, reveal, viewerSeat, activi
         break;
       case 'ball_picked':
         items.push(
-          <div key={key} className={`feed__turn feed__pick${dim(e.seat)}`} style={color(e.seat)}>
+          <div key={key} className={`feed__turn feed__pick${dim(e.seat)}${heard(key)}`} style={color(e.seat)}>
             <div className="feed__turn-head">
+              {bars(key)}
               {who(e.seat)} {e.action === 'bin' ? 'bins' : 'wins'} ball {e.index + 1}: <Ball ball={e.ball} size="xs" />
               {e.action === 'win' && <span className="feed__jackpot">Jackpot {formatMoney(e.jackpot)}</span>}
             </div>

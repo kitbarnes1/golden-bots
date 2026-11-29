@@ -3,11 +3,14 @@ import { formatMoney } from '@gb/shared';
 import type { FinalView, SeatView } from '../lib/gameState';
 import { SEAT_COLORS } from '../lib/gameState';
 import { ChoiceBall } from './Ball';
+import { TalkTag, talkClass, talkStyle, VoiceBars, type SeatTalk } from './Talking';
 
 interface Props {
   final: FinalView;
   seats: SeatView[];
   thinking: number[];
+  /** Who's talking, or being talked to, by seat. */
+  talkOf?: (seat: number) => SeatTalk | undefined;
   /** Present when the human must choose now. */
   choosing?: { onChoose: (choice: 'split' | 'steal') => void; busy: boolean };
 }
@@ -18,7 +21,7 @@ const OUTCOME_TEXT = {
   both_steal: 'Both stole: nobody wins',
 } as const;
 
-export function FinalStage({ final, seats, thinking, choosing }: Props) {
+export function FinalStage({ final, seats, thinking, talkOf, choosing }: Props) {
   const revealed = final.outcome !== undefined;
   return (
     <section className="final" aria-label="Split or Steal">
@@ -32,13 +35,18 @@ export function FinalStage({ final, seats, thinking, choosing }: Props) {
           const seat = seats[seatNo]!;
           const choice = seat.finalChoice;
           const payout = final.payouts?.find((p) => p.seat === seatNo)?.amount;
+          const talk = talkOf?.(seatNo);
           return (
             <div
               key={seatNo}
-              className={`final__player ${thinking.includes(seatNo) ? 'podium--thinking' : ''}`}
-              style={{ '--seat': SEAT_COLORS[seatNo % SEAT_COLORS.length] } as CSSProperties}
+              className={`final__player ${thinking.includes(seatNo) ? 'podium--thinking' : ''}${talkClass(talk, 'podium')}`}
+              style={{ '--seat': SEAT_COLORS[seatNo % SEAT_COLORS.length], ...talkStyle(talk) } as CSSProperties}
             >
-              <div className="podium__name">{seat.info.name}</div>
+              <div className="podium__name">
+                {talk?.to !== undefined && <VoiceBars still={!talk.audible} />}
+                {seat.info.name}
+                {talk && <TalkTag talk={talk} />}
+              </div>
               <div className="podium__model">
                 {seat.info.kind === 'human'
                   ? 'Human'

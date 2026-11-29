@@ -11,6 +11,11 @@ export interface Line {
   voice: string;
   /** Table talk, which can be skipped if speech falls behind a live game. Claims, picks and the host never are. */
   chatter: boolean;
+  /** Who is talking (a seat, or the host) and to whom (a seat, or null for everyone): shown on screen while it's heard. */
+  seat?: number | 'host';
+  to?: number | null;
+  /** The game event the line comes from. */
+  seq?: number;
 }
 
 export interface VoiceStatus {
@@ -21,11 +26,15 @@ export interface VoiceStatus {
   total: number;
   /** The browser wants a tap or a key press before it will play sound. */
   needsTap: boolean;
+  /** The line being heard right now. */
+  speaking: Line | null;
 }
 
 interface Job {
   line: Line;
   done: () => void;
+  /** Called when the line starts to be heard (not if it's dropped or skipped). */
+  onStart?: () => void;
   /** Live lines only: when it was queued, so one left waiting too long can be dropped. */
   liveSince?: number;
 }
@@ -66,7 +75,7 @@ const keyOf = (line: Line) => `${line.voice}|${line.text}`;
  * is used instead, varied in pitch and speed.
  */
 class Speaker {
-  private status: VoiceStatus = { mode: 'off', natural: 'idle', loaded: 0, total: 0, needsTap: false };
+  private status: VoiceStatus = { mode: 'off', natural: 'idle', loaded: 0, total: 0, needsTap: false, speaking: null };
   private readonly listeners = new Set<() => void>();
   private queue: Job[] = [];
   /** The line being made (natural) or spoken (basic); the next one waits for it. */
@@ -115,13 +124,14 @@ class Speaker {
   /**
    * Say a line. Resolves when it has been said, skipped or dropped.
    * Live games pass `live`, so table talk that's fallen behind is dropped rather than read out late.
+   * `onStart` is called the moment the line starts to be heard, so its words can appear on screen with it.
    */
-  say(line: Line, { live = false }: { live?: boolean } = {}): Promise<void> {
+  say(line: Line, { live = false, onStart }: { live?: boolean; onStart?: () => void } = {}): Promise<void> {
     const text = speakable(line.text);
     if (this.status.mode === 'off' || !text) return Promise.resolve();
     return new Promise((done) => {
       const now = Date.now();
-      this.queue.push({ line: { ...line, text }, done, ...(live ? { liveSince: now } : {}) });
+      this.queue.push({ line: { ...line, text }, done, ...(onStart ? { onStart } : {}), ...(live ? { liveSince: now } : {}) });
       if (live) this.catchUp(now);
       this.pump();
     });
@@ -171,6 +181,7 @@ class Speaker {
     this.playing.clear();
     this.playhead = 0;
     if ('speechSynthesis' in window) speechSynthesis.cancel();
+    if (this.status.speaking) this.set({ speaking: null });
   }
 
   /** Hush while the microphone is listening, so it doesn't hear the AIs. Pairs with release(). */
@@ -200,19 +211,35 @@ class Speaker {
       if (this.current === current) this.current = null;
       this.pump();
     };
+    // While a line is heard, it's the one speaking (shown on screen), until it ends or the next one starts.
+    let began = false;
+    let ended = false;
+    const begin = () => {
+      if (began || ended || stopped) return;
+      began = true;
+      this.set({ speaking: job.line });
+      job.onStart?.();
+    };
+    const finish = () => {
+      ended = true;
+      if (this.status.speaking === job.line) this.set({ speaking: null });
+      job.done();
+    };
     void (async () => {
-      if (this.status.mode === 'natural' && (await this.naturalReady()) && !stopped) {
-        // The next line is made while this one plays: only the making holds up the queue.
-        // (stop() settles a line that's playing.)
-        const { made, played } = this.playNatural(job.line);
-        made.then(next, next);
-        played.then(job.done, job.done);
-      } else if (this.status.mode !== 'off' && !stopped) {
-        await this.playBasic(job.line, (fn) => (stopNow = fn)).catch(() => {});
+      const natural = this.status.mode === 'natural' && (await this.naturalReady());
+      // A live line can go stale while the natural voices download.
+      if (stopped || this.status.mode === 'off' || isStale(job, Date.now())) {
         job.done();
         next();
+      } else if (natural) {
+        // The next line is made while this one plays: only the making holds up the queue.
+        // (stop() settles a line that's playing.)
+        const { made, played } = this.playNatural(job.line, begin);
+        made.then(next, next);
+        played.then(finish, finish);
       } else {
-        job.done();
+        await this.playBasic(job.line, (fn) => (stopNow = fn), begin).catch(() => {});
+        finish();
         next();
       }
     })();
@@ -286,9 +313,10 @@ class Speaker {
   /**
    * Plays a line's sentences one after another, as they're made, straight after
    * whatever is already playing. `made` resolves once the whole line is made, and
-   * `played` once its last sentence has finished playing.
+   * `played` once its last sentence has finished playing. `onStart` is called when
+   * its first sentence starts on the audio clock.
    */
-  private playNatural(line: Line): { made: Promise<void>; played: Promise<void> } {
+  private playNatural(line: Line, onStart: () => void): { made: Promise<void>; played: Promise<void> } {
     const ctx = (this.ctx ??= new AudioContext());
     const r = this.render(line);
     let made!: () => void;
@@ -298,10 +326,19 @@ class Speaker {
     let pending = 0;
     let settled = false;
     let watchdog: ReturnType<typeof setTimeout> | undefined;
+    // The first sentence is queued to start at a time on the audio clock, which stops while the clock is suspended.
+    let startAt: number | null = null;
+    let startTimer: ReturnType<typeof setTimeout> | undefined;
+    const waitForStart = () => {
+      const ms = (startAt! - ctx.currentTime) * 1000;
+      if (ms <= 0) return onStart();
+      startTimer = setTimeout(waitForStart, Math.max(20, ms));
+    };
     const settle = () => {
       if (settled) return;
       settled = true;
       clearTimeout(watchdog);
+      clearTimeout(startTimer);
       this.playing.delete(settle);
       made();
       played();
@@ -335,6 +372,10 @@ class Speaker {
         source.connect(ctx.destination);
         this.playhead = Math.max(this.playhead, ctx.currentTime + 0.05);
         source.start(this.playhead);
+        if (startAt === null) {
+          startAt = this.playhead;
+          waitForStart();
+        }
         this.playhead += buffer.duration;
         this.sources.add(source);
         pending++;
@@ -353,7 +394,7 @@ class Speaker {
   // ------------------------------------------------------------ basic
 
   /** The browser's own voices: one for the accent and gender, set apart by pitch and speed. */
-  private playBasic(line: Line, onStop: (fn: () => void) => void): Promise<void> {
+  private playBasic(line: Line, onStop: (fn: () => void) => void, onStart: () => void): Promise<void> {
     if (!('speechSynthesis' in window)) return Promise.resolve();
     const voice = voiceById(line.voice);
     const tone = basicTone(line.voice, voice);
@@ -393,6 +434,11 @@ class Speaker {
         u.rate = tone.rate;
         u.onend = moveOn;
         u.onerror = moveOn;
+        if (i === 1) {
+          // Some browsers never say they've started: count it as started soon after asking.
+          u.onstart = onStart;
+          setTimeout(onStart, 600);
+        }
         speechSynthesis.speak(u);
       };
       next();

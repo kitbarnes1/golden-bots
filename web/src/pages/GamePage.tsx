@@ -10,6 +10,7 @@ import { ChatBox, FloorBanner } from '../components/OpenFloor';
 import { Podium } from '../components/Podium';
 import { RoundsReview } from '../components/RoundsReview';
 import { TableStrip } from '../components/TableStrip';
+import { seatTalk, type Talk } from '../components/Talking';
 import { VoteTally } from '../components/VoteTally';
 import { api, ApiError, errorText, prefs } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -17,11 +18,13 @@ import { buildView, STAGE_LABELS } from '../lib/gameState';
 import { useGame } from '../lib/useGame';
 import { modelOf } from '../lib/players';
 import { useTitle } from '../lib/useTitle';
-import { lineFor } from '../lib/voice/lines';
+import { lineFor, sayingOf } from '../lib/voice/lines';
 import { speaker, VOICE_MODES, type VoiceMode } from '../lib/voice/speaker';
 
 /** Events that don't change anything on screen, so replays skip straight past them. */
 const SILENT = new Set<GameEvent['type']>(['awaiting_input', 'input_received', 'vote_cast', 'trust', 'chat_pass', 'paused', 'resumed']);
+/** Watching live with voices on, a line waits at most this long to be heard before it's shown anyway. */
+const MAX_HOLD_MS = 30_000;
 
 function replayDelay(e: GameEvent, speed: number): number {
   // The same suspense as live: a pause before each vote is read out.
@@ -58,8 +61,17 @@ export function GamePage() {
   const [voiceMode, setVoiceMode] = useState<VoiceMode>(() => prefs.choice('voices', VOICE_MODES, 'off'));
   const voiceStatus = useSyncExternalStore(speaker.subscribe, speaker.getStatus);
   const voicesOn = voiceMode !== 'off';
+  // Watching live with voices on: lines still waiting to be heard, held back (with everything after them)
+  // so each one appears as it's spoken. Players see everything straight away: they have to answer in time.
+  const [heldBack, setHeldBack] = useState<number[]>([]);
 
-  const shown = useMemo(() => (cursor === null ? events : events.slice(0, cursor)), [events, cursor]);
+  const shown = useMemo(() => {
+    if (cursor !== null) return events.slice(0, cursor);
+    if (heldBack.length === 0) return events;
+    const first = Math.min(...heldBack);
+    const upTo = events.findIndex((e) => e.seq >= first);
+    return upTo === -1 ? events : events.slice(0, upTo);
+  }, [events, cursor, heldBack]);
   const view = useMemo(() => buildView(shown), [shown]);
 
   // Reading at my own pace: the pause (if any) that's waiting for me to click Continue.
@@ -113,53 +125,78 @@ export function GamePage() {
       return;
     }
     if (liveSpoken.current !== null && voicesOn) {
+      // Hold lines back only once the voices can actually play (not while the browser waits for a
+      // tap, or the natural voices download), or the game would seem to stand still.
+      const status = speaker.getStatus();
+      const holdBack = detail?.viewer.seat === undefined && !status.needsTap && (voiceMode === 'basic' || status.natural === 'ready');
       for (const e of events) {
         if (e.seq <= liveSpoken.current) continue;
         const line = lineFor(e, view.players, detail?.viewer.seat);
-        if (line) void speaker.say(line, { live: true });
+        if (!line) continue;
+        if (!holdBack) {
+          void speaker.say(line, { live: true });
+          continue;
+        }
+        const seq = e.seq;
+        const letGo = () => setHeldBack((held) => (held.includes(seq) ? held.filter((s) => s !== seq) : held));
+        setHeldBack((held) => [...held, seq]);
+        // Whatever happens to the voices, nothing is held back for long.
+        const guard = setTimeout(letGo, MAX_HOLD_MS);
+        void speaker.say(line, { live: true, onStart: letGo }).then(() => {
+          clearTimeout(guard);
+          letGo();
+        });
       }
     }
     liveSpoken.current = last;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [events, game.status, cursor, voicesOn]);
 
-  // Replay ticker. With voices on, each line is read out in full before the replay moves on.
-  const replaySpoken = useRef(-1);
+  // Replay ticker. With voices on, each line appears as it starts to be heard, and the replay
+  // moves on once it has been said: `replayGate` is the line being said (and a breath after it).
+  const replayGate = useRef<Promise<void> | null>(null);
   useEffect(() => {
     if (!playing || cursor === null) return;
-    if (cursor >= events.length) {
-      setPlaying(false);
-      setCursor(null);
-      return;
-    }
-    let next = cursor;
-    while (next < events.length && (SILENT.has(events[next]!.type) || (!showThoughts && events[next]!.type === 'thoughts'))) {
-      next++;
-    }
-    const e = events[next];
-    const justShown = events[cursor - 1];
-    const line = voicesOn && justShown && justShown.seq > replaySpoken.current ? lineFor(justShown, view.players, detail?.viewer.seat) : null;
     let cancelled = false;
     let t: ReturnType<typeof setTimeout> | undefined;
-    const advance = () => {
-      if (!cancelled) setCursor(next + 1);
-    };
-    if (line) {
-      replaySpoken.current = justShown!.seq;
-      void speaker.say(line).then(() => {
-        if (!cancelled) t = setTimeout(advance, 300 / speed);
+    const step = () => {
+      if (cancelled) return;
+      if (cursor >= events.length) {
+        setPlaying(false);
+        setCursor(null);
+        return;
+      }
+      let next = cursor;
+      while (next < events.length && (SILENT.has(events[next]!.type) || (!showThoughts && events[next]!.type === 'thoughts'))) {
+        next++;
+      }
+      const e = events[next];
+      // While the natural voices download, the replay carries on as text rather than wait.
+      const downloading = voiceMode === 'natural' && speaker.getStatus().natural === 'loading';
+      const line = voicesOn && !downloading ? lineFor(e, view.players, detail?.viewer.seat) : null;
+      if (!line) {
+        t = setTimeout(() => !cancelled && setCursor(next + 1), e ? replayDelay(e, speed) : 0);
+        return;
+      }
+      // Shown when it starts to be heard, or straight away if it can't be (it's skipped, or the replay stops).
+      const from = cursor;
+      const show = () => setCursor((c) => (c === from ? next + 1 : c));
+      replayGate.current = speaker.say(line, { onStart: show }).then(() => {
+        show();
+        return new Promise((breathe) => setTimeout(breathe, 300 / speed));
       });
-      // Make the next line while this one plays, so it's ready the moment it comes up.
-      for (let i = cursor; i < Math.min(events.length, cursor + 60); i++) {
+      // Make the line after it while this one plays, so it's ready the moment it comes up.
+      for (let i = next + 1; i < Math.min(events.length, next + 60); i++) {
         const upcoming = lineFor(events[i], view.players, detail?.viewer.seat);
         if (upcoming) {
           speaker.prefetch(upcoming);
           break;
         }
       }
-    } else {
-      t = setTimeout(advance, e ? replayDelay(e, speed) : 0);
-    }
+    };
+    const gate = replayGate.current;
+    if (gate) void gate.then(step);
+    else step();
     return () => {
       cancelled = true;
       clearTimeout(t);
@@ -168,8 +205,28 @@ export function GamePage() {
   }, [playing, cursor, events, speed, showThoughts, voicesOn]);
   // Pausing or skipping to the end stops the line being read.
   useEffect(() => {
-    if (!playing) speaker.stop();
+    if (!playing) {
+      speaker.stop();
+      replayGate.current = null;
+    }
   }, [playing]);
+
+  // Who's talking, and to whom: the line being heard, or with voices off, the latest thing said
+  // (in a live game or a replay; a finished game at rest has nobody talking).
+  const talk = useMemo((): Talk | null => {
+    if (voicesOn) {
+      const s = voiceStatus.speaking;
+      return s?.seat !== undefined && s.seq !== undefined ? { seat: s.seat, to: s.to ?? null, seq: s.seq, audible: true } : null;
+    }
+    if (game.status !== 'running' && cursor === null) return null;
+    for (let i = shown.length - 1; i >= 0; i--) {
+      const e = shown[i]!;
+      if (SILENT.has(e.type) || e.type === 'thoughts') continue;
+      const said = sayingOf(e);
+      return said ? { seat: said.seat, to: said.to, seq: e.seq, audible: false } : null;
+    }
+    return null;
+  }, [voicesOn, voiceStatus.speaking, game.status, cursor, shown]);
 
   const [feedBox, setFeedBox] = useState<HTMLElement | null>(null);
   useFillScreen(feedBox);
@@ -192,7 +249,10 @@ export function GamePage() {
   const replaying = cursor !== null;
   const mySeat = viewer.seat;
   const myAwaiting = !replaying && view.awaiting && view.awaiting.seat === mySeat ? view.awaiting : undefined;
-  const thinking = live && !replaying ? game.waitingOn : [];
+  // While lines are held back to be heard, the game is further on than the screen shows: who's thinking is about later moves.
+  const holding = heldBack.length > 0 && !replaying;
+  const thinking = live && !replaying && !holding ? game.waitingOn : [];
+  const talkOf = (seat: number) => seatTalk(talk, seat, view.players, mySeat);
   const votingOpen = view.seats.some((s) => s.voted) && !view.votes;
   const cost = events.reduce((sum, e) => sum + (e.type === 'thoughts' ? (e.usage?.costUsd ?? 0) : 0), 0);
 
@@ -297,7 +357,8 @@ export function GamePage() {
                 <button
                   className="btn btn--small"
                   onClick={() => {
-                    replaySpoken.current = -1;
+                    speaker.stop();
+                    replayGate.current = null;
                     setCursor(1);
                     setPlaying(true);
                   }}
@@ -378,6 +439,7 @@ export function GamePage() {
                   isYou={s.info.seat === mySeat}
                   thinking={thinking.includes(s.info.seat)}
                   votingOpen={votingOpen}
+                  talk={talkOf(s.info.seat)}
                 />
               ))}
             </div>
@@ -404,6 +466,7 @@ export function GamePage() {
               final={view.final}
               seats={view.seats}
               thinking={thinking}
+              talkOf={talkOf}
               {...(myAwaiting?.request.kind === 'final_choice'
                 ? { choosing: { onChoose: (choice: 'split' | 'steal') => void submit({ choice }), busy } }
                 : {})}
@@ -452,6 +515,7 @@ export function GamePage() {
             view={view}
             reveal={reveal && viewer.omniscient}
             thinking={thinking}
+            talkOf={talkOf}
             {...(mySeat !== undefined ? { mySeat } : {})}
           />
           <Feed
@@ -460,7 +524,8 @@ export function GamePage() {
             showThoughts={showThoughts}
             reveal={reveal && viewer.omniscient}
             {...(mySeat !== undefined ? { viewerSeat: mySeat } : {})}
-            {...(live && !replaying ? { activity: { seats: game.waitingOn, action: game.waitingAction } } : {})}
+            talk={talk}
+            {...(live && !replaying && !holding ? { activity: { seats: game.waitingOn, action: game.waitingAction } } : {})}
             {...(readingSeq !== undefined
               ? {
                   footer: (

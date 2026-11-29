@@ -2811,3 +2811,131 @@ textarea {
     grid-column: 1 / -1;
   }
 }
+
+/* ------------------------------------------------------------ who's talking */
+
+/* Bars that bounce in place of the name's dot while someone is heard (still with voices off or reduced motion). */
+.voicebars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  width: 14px;
+  height: 14px;
+  margin-right: 8px;
+  vertical-align: -0.05em;
+}
+.voicebars i {
+  flex: 1;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--seat, var(--gold-2));
+  animation: voicebar 0.9s ease-in-out infinite;
+}
+.voicebars i:nth-child(1) {
+  transform: scaleY(0.45);
+  animation-delay: -0.45s;
+}
+.voicebars i:nth-child(2) {
+  transform: scaleY(0.9);
+  animation-delay: -0.15s;
+}
+.voicebars i:nth-child(3) {
+  transform: scaleY(0.65);
+  animation-delay: -0.6s;
+}
+.voicebars i:nth-child(4) {
+  transform: scaleY(0.35);
+  animation-delay: -0.3s;
+}
+.voicebars--still i {
+  animation: none;
+}
+@keyframes voicebar {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+.podium--talking .podium__name::before,
+.strip__seat--talking .strip__name::before,
+.strip__finalist--talking .strip__name::before {
+  display: none;
+}
+
+/* The talker glows in their colour; whoever they're talking to gets a dashed edge in the talker's colour. */
+.podium {
+  transition:
+    opacity 0.3s ease,
+    border-color 0.3s ease,
+    box-shadow 0.3s ease;
+}
+.podium--talking,
+.strip__seat--talking {
+  border-color: color-mix(in srgb, var(--seat) 80%, transparent);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--seat) 45%, transparent),
+    0 0 24px -6px color-mix(in srgb, var(--seat) 65%, transparent);
+}
+.podium--addressed,
+.strip__seat--addressed {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--talker) 85%, transparent);
+}
+
+/* "to everyone", "to Ava", or on the one being talked to, "from Cleo". */
+.talk-tag {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-family: var(--font);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.5;
+  vertical-align: middle;
+  white-space: nowrap;
+  color: var(--text);
+  background: color-mix(in srgb, var(--seat) 26%, transparent);
+}
+.talk-tag--from {
+  background: none;
+  border: 1px dashed color-mix(in srgb, var(--talker) 85%, transparent);
+  color: var(--text-2);
+}
+.strip__name .voicebars {
+  width: 9px;
+  height: 9px;
+  gap: 1px;
+  margin-right: 5px;
+}
+.strip__head .talk-tag,
+.strip__finalist .talk-tag {
+  flex: none;
+  margin-left: auto;
+  padding: 0 6px;
+  font-size: 0.62rem;
+}
+.strip__finalist .talk-tag {
+  margin-left: 0;
+}
+
+/* The line being heard, picked out in the feed. */
+.feed__speaking {
+  margin-inline: -8px;
+  padding-inline: 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--seat, var(--gold-2)) 13%, transparent);
+}
+.feed__turn-head .voicebars,
+.feed__host .voicebars {
+  width: 12px;
+  height: 12px;
+  margin-right: 0;
+}
+.feed__host .voicebars {
+  margin-right: 6px;
+}

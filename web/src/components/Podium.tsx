@@ -2,6 +2,7 @@ import { claimIsTruthful, formatMoney, type Ball as BallT, type ClaimValue } fro
 import type { SeatView } from '../lib/gameState';
 import { SEAT_COLORS } from '../lib/gameState';
 import { Ball } from './Ball';
+import { TalkTag, talkClass, talkStyle, VoiceBars, type SeatTalk } from './Talking';
 
 interface PodiumProps {
   seat: SeatView;
@@ -10,9 +11,11 @@ interface PodiumProps {
   isYou: boolean;
   thinking: boolean;
   votingOpen: boolean;
+  /** Talking now, or being talked to. */
+  talk?: SeatTalk | undefined;
 }
 
-export function Podium({ seat, reveal, isYou, thinking, votingOpen }: PodiumProps) {
+export function Podium({ seat, reveal, isYou, thinking, votingOpen, talk }: PodiumProps) {
   const { info } = seat;
   const out = seat.eliminatedStage !== null;
   const color = SEAT_COLORS[info.seat % SEAT_COLORS.length];
@@ -25,13 +28,15 @@ export function Podium({ seat, reveal, isYou, thinking, votingOpen }: PodiumProp
 
   return (
     <article
-      className={`podium ${out ? 'podium--out' : ''} ${thinking ? 'podium--thinking' : ''}`}
-      style={{ '--seat': color } as React.CSSProperties}
+      className={`podium ${out ? 'podium--out' : ''} ${thinking ? 'podium--thinking' : ''}${talkClass(talk, 'podium')}`}
+      style={{ '--seat': color, ...talkStyle(talk) } as React.CSSProperties}
     >
       <header className="podium__head">
         <div className="podium__name">
+          {talk?.to !== undefined && <VoiceBars still={!talk.audible} />}
           {info.name}
           {isYou && <span className="tag tag--you">You</span>}
+          {talk && <TalkTag talk={talk} />}
         </div>
         <div className="podium__model">
           {info.kind === 'human' ? 'Human' : info.modelLabel && info.modelLabel !== info.name ? info.modelLabel : info.model}
