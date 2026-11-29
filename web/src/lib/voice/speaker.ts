@@ -1,4 +1,5 @@
-import { speakable, voiceById, type Voice } from '@gb/shared';
+import { speakable, voiceById, type Mood, type Voice } from '@gb/shared';
+import { inMood, prosodyOf, rateFor } from './prosody';
 import type { FromWorker, ToWorker } from './protocol';
 
 /** Off, Kokoro's natural voices (run in this browser), or the browser's own basic ones. */
@@ -16,6 +17,8 @@ export interface Line {
   to?: number | null;
   /** The game event the line comes from. */
   seq?: number;
+  /** How it's said: the voice's speed, pitch and loudness follow it. */
+  mood?: Mood;
 }
 
 export interface VoiceStatus {
@@ -65,7 +68,7 @@ const MAX_PREFETCHED = 2;
 /** A line whose audio stops coming for this long is given up on, so a replay never stalls on it. */
 const STALL_MS = 45_000;
 
-const keyOf = (line: Line) => `${line.voice}|${line.text}`;
+const keyOf = (line: Line) => `${line.voice}|${line.mood ?? ''}|${line.text}`;
 
 /**
  * Reads lines aloud, one at a time, in the voice each player was cast with.
@@ -300,7 +303,9 @@ class Speaker {
     const r: Render = { id: ++this.nextId, key, chunks: [], finished: false, onChange: null };
     this.renders.set(key, r);
     this.byId.set(r.id, r);
-    this.toWorker({ type: 'speak', id: r.id, text: line.text, voice: line.voice });
+    // A pitch shift comes from playing faster or slower (see playNatural), so the speed asked for here allows for it.
+    const { speed, pitch } = prosodyOf(line.mood);
+    this.toWorker({ type: 'speak', id: r.id, text: inMood(line.text, line.mood), voice: line.voice, speed: speed / rateFor(pitch) });
     return r;
   }
 
@@ -319,6 +324,12 @@ class Speaker {
   private playNatural(line: Line, onStart: () => void): { made: Promise<void>; played: Promise<void> } {
     const ctx = (this.ctx ??= new AudioContext());
     const r = this.render(line);
+    // The mood: higher or lower (played faster or slower), and louder or quieter.
+    const { pitch, gain } = prosodyOf(line.mood);
+    const rate = rateFor(pitch);
+    const volume = ctx.createGain();
+    volume.gain.value = gain;
+    volume.connect(ctx.destination);
     let made!: () => void;
     let played!: () => void;
     const madeP = new Promise<void>((res) => (made = res));
@@ -340,6 +351,8 @@ class Speaker {
       clearTimeout(watchdog);
       clearTimeout(startTimer);
       this.playing.delete(settle);
+      // (Given up on while a sentence still plays: let it finish.)
+      if (pending === 0) volume.disconnect();
       made();
       played();
     };
@@ -369,14 +382,15 @@ class Speaker {
       for (const buffer of r.chunks.splice(0)) {
         const source = ctx.createBufferSource();
         source.buffer = buffer;
-        source.connect(ctx.destination);
+        source.playbackRate.value = rate;
+        source.connect(volume);
         this.playhead = Math.max(this.playhead, ctx.currentTime + 0.05);
         source.start(this.playhead);
         if (startAt === null) {
           startAt = this.playhead;
           waitForStart();
         }
-        this.playhead += buffer.duration;
+        this.playhead += buffer.duration / rate;
         this.sources.add(source);
         pending++;
         source.onended = () => {
@@ -398,6 +412,8 @@ class Speaker {
     if (!('speechSynthesis' in window)) return Promise.resolve();
     const voice = voiceById(line.voice);
     const tone = basicTone(line.voice, voice);
+    // The mood, as near as the browser's voices allow: they can't be made louder than full volume.
+    const mood = prosodyOf(line.mood);
     return new Promise<void>((resolve) => {
       // A sentence at a time: some browsers stop long utterances part way.
       const parts = line.text.match(/[^.!?]+[.!?]*/g)?.map((p) => p.trim()).filter(Boolean) ?? [line.text];
@@ -430,8 +446,9 @@ class Speaker {
         u.lang = voice?.accent === 'american' ? 'en-US' : 'en-GB';
         const pick = browserVoice(u.lang, voice?.gender, line.voice);
         if (pick) u.voice = pick;
-        u.pitch = tone.pitch;
-        u.rate = tone.rate;
+        u.pitch = Math.min(2, Math.max(0, tone.pitch + mood.pitch * 0.06));
+        u.rate = tone.rate * mood.speed;
+        u.volume = Math.min(1, mood.gain);
         u.onend = moveOn;
         u.onerror = moveOn;
         if (i === 1) {

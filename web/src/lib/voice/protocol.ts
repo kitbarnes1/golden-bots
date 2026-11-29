@@ -2,7 +2,8 @@
 
 export type ToWorker =
   | { type: 'load' }
-  | { type: 'speak'; id: number; text: string; voice: string }
+  /** speed: 1 is the voice's own pace. */
+  | { type: 'speak'; id: number; text: string; voice: string; speed: number }
   | { type: 'cancel'; id: number };
 
 export type FromWorker =

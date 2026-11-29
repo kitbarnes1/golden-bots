@@ -82,12 +82,12 @@ export function interpret(
 ): Record<string, unknown> {
   switch (request.kind) {
     case 'claim':
-      return { claim: json.claimed_back_row ?? json.claim, say: json.say };
+      return { claim: json.claimed_back_row ?? json.claim, say: json.say, mood: json.mood };
     case 'speak':
-      return { say: json.say };
+      return { say: json.say, mood: json.mood };
     case 'chat': {
       const others = request.participants.filter((s) => s !== self);
-      return { say: json.say, pass: json.pass === true, to: resolvePlayer(json.to, others, players) ?? null };
+      return { say: json.say, mood: json.mood, pass: json.pass === true, to: resolvePlayer(json.to, others, players) ?? null };
     }
     case 'vote':
       return {
@@ -98,13 +98,14 @@ export function interpret(
       return { target: resolvePlayer(json.eliminate ?? json.vote_for ?? json.target, request.candidates, players) };
     case 'pick': {
       const n = typeof json.ball === 'string' ? Number(json.ball.replace(/\D/g, '')) : json.ball;
-      return { index: typeof n === 'number' ? n - 1 : undefined, say: json.say };
+      return { index: typeof n === 'number' ? n - 1 : undefined, say: json.say, mood: json.mood };
     }
     case 'final_choice':
       return { choice: json.choice };
     case 'interview':
       return {
         say: json.say,
+        mood: json.mood,
         claimsTrue: json.claims_were_true,
         sawItComing: json.saw_it_coming,
         winnerPick: resolvePlayer(json.will_win, request.candidates, players),

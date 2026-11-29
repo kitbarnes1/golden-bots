@@ -1,4 +1,5 @@
 import type { Gender } from './cast.js';
+import type { Mood } from './speech.js';
 
 // Core domain types shared by the server (engine) and the web client.
 
@@ -123,6 +124,8 @@ export interface VoteRating {
 export interface InterviewAnswers {
   /** A sentence or two for the audience. */
   say: string;
+  /** How they said it. */
+  mood?: Mood;
   /** "Was everything you claimed about your back rows the truth?" */
   claimsTrue: boolean | null;
   /** Knocked out: "Did you see it coming?" */
@@ -145,15 +148,16 @@ export interface InterviewAnswers {
   sameAgain?: boolean | null;
 }
 
+/** mood: how what's said sounds, when the player gave one we know (see MOODS). */
 export type ActionResponse =
-  | { kind: 'claim'; claim: ClaimValue[]; say: string }
-  | { kind: 'speak'; say: string }
+  | { kind: 'claim'; claim: ClaimValue[]; say: string; mood?: Mood }
+  | { kind: 'speak'; say: string; mood?: Mood }
   /** say = null means "pass": nothing to add right now. to = null means everyone. */
-  | { kind: 'chat'; say: string | null; to: number | null }
+  | { kind: 'chat'; say: string | null; to: number | null; mood?: Mood }
   /** ratings: AI players' private view of each candidate, left out when they gave none. */
   | { kind: 'vote'; target: number; ratings?: VoteRating[] }
   | { kind: 'tie_decide'; target: number }
-  | { kind: 'pick'; index: number; say?: string }
+  | { kind: 'pick'; index: number; say?: string; mood?: Mood }
   | { kind: 'final_choice'; choice: FinalChoice }
   | { kind: 'interview'; answers: InterviewAnswers };
 

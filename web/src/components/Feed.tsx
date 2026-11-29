@@ -422,8 +422,9 @@ export function Feed({ events, players, showThoughts, reveal, viewerSeat, activi
         break;
       case 'interview':
         items.push(
-          <div key={key} className={`feed__interview${dim(e.seat)}`} style={color(e.seat)}>
+          <div key={key} className={`feed__interview${dim(e.seat)}${heard(key)}`} style={color(e.seat)}>
             <div className="feed__interview-head">
+              {bars(key)}
               <span aria-hidden>🎤</span> Exit interview: {who(e.seat)}
             </div>
             <InterviewAnswers event={e} events={events} who={who} />

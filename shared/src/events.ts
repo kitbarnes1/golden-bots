@@ -12,6 +12,7 @@ import type {
   Stage,
   VoteRating,
 } from './types.js';
+import type { Mood } from './speech.js';
 
 /** 'public' = everyone; otherwise only the listed seats (plus omniscient spectators). */
 export type Visibility = 'public' | { seats: number[] };
@@ -25,7 +26,8 @@ export interface Usage {
 
 export type GameEventBody =
   | { type: 'game_started'; players: PlayerInfo[]; options: GameOptions }
-  | { type: 'host'; text: string }
+  /** mood: the host's tone at the big moments (a welcome, someone going home, the reveal). */
+  | { type: 'host'; text: string; mood?: Mood }
   | {
       type: 'round_started';
       stage: 'r1' | 'r2';
@@ -33,9 +35,10 @@ export type GameEventBody =
     }
   /** Private: a player peeks at their own back row. */
   | { type: 'back_row'; stage: 'r1' | 'r2'; seat: number; back: Ball[] }
-  | { type: 'claim'; stage: 'r1' | 'r2'; seat: number; claim: ClaimValue[]; say: string }
+  /** mood: how it was said (AI contestants only; games from before moods have none). */
+  | { type: 'claim'; stage: 'r1' | 'r2'; seat: number; claim: ClaimValue[]; say: string; mood?: Mood }
   /** to = the seat being spoken to directly, if any. */
-  | { type: 'speech'; stage: Stage; seat: number; say: string; to?: number }
+  | { type: 'speech'; stage: Stage; seat: number; say: string; to?: number; mood?: Mood }
   | {
       type: 'chat_started';
       stage: Stage;
@@ -107,6 +110,7 @@ export type GameEventBody =
       ball: Ball;
       jackpot: number;
       say?: string;
+      mood?: Mood;
     }
   | { type: 'bin_or_win_finished'; jackpot: number; leftoverIndex: number; leftover: Ball }
   | { type: 'final_started'; jackpot: number; seats: [number, number] }

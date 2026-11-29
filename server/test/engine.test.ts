@@ -288,6 +288,26 @@ describe('GameEngine', () => {
     expect(events.at(-1)!.type).toBe('game_over');
   });
 
+  it('keeps the mood each line was said in', async () => {
+    const voteHigh: Script = (req) => (req.kind === 'vote' ? { target: Math.max(...req.candidates) } : undefined);
+    const finalist =
+      (choice: 'split' | 'steal', mood: string): Script =>
+      (req, ctx) => {
+        if (req.kind === 'final_choice') return { choice };
+        if (req.kind === 'speak' && req.context === 'final_reaction') return { say: 'Well then.', mood };
+        return voteHigh(req, ctx);
+      };
+    const { events } = await play(99, [finalist('steal', 'smug'), finalist('split', 'furious'), voteHigh, voteHigh]);
+    const afterReveal = events.slice(events.findIndex((e) => e.type === 'final_reveal'));
+    // In the model's own words, mapped onto ours.
+    expect(ofType(afterReveal, 'speech').map((s) => [s.seat, s.mood])).toEqual([
+      [1, 'angry'],
+      [0, 'confident'],
+    ]);
+    // The mock players give one with every claim.
+    expect(ofType(events, 'claim').every((c) => c.mood === 'confident' || c.mood === 'nervous')).toBe(true);
+  });
+
   it('reads the votes out one at a time, saving one for whoever goes until last', async () => {
     // Round 1: Ava, Ben and Cleo vote for Dev; Dev votes for Ava.
     const scripts: Script[] = [0, 1, 2, 3].map(

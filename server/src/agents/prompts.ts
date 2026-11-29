@@ -3,6 +3,7 @@ import {
   describeClaimValue,
   describeList,
   formatMoney,
+  MOODS,
   RULES,
   type ActionRequest,
   type Ball,
@@ -12,6 +13,8 @@ import {
 } from '@gb/shared';
 import type { AgentContext } from './types.js';
 
+/** "calm, confident, ... or shocked", for asking how something is said. */
+const MOOD_LIST = `${MOODS.slice(0, -1).join(', ')} or ${MOODS.at(-1)}`;
 const balls = (list: Ball[]) => (list.length ? describeList(list.map(describeBall)) : 'nothing');
 const claimed = (list: ClaimValue[]) => describeList(list.map(describeClaimValue));
 const STAGE_TITLES = { r1: 'ROUND 1', r2: 'ROUND 2', bow: 'BIN OR WIN', final: 'SPLIT OR STEAL' } as const;
@@ -43,7 +46,7 @@ THINGS TO KNOW
 - Your goal is to leave with as much money as possible.
 
 HOW TO RESPOND
-Reply with one JSON object and nothing else: no markdown, no code fences. Always include "thoughts": your private reasoning. Other contestants never see it (the TV audience may). Anything in "say" is spoken out loud to everyone: keep it natural and in character, under 60 words.`;
+Reply with one JSON object and nothing else: no markdown, no code fences. Always include "thoughts": your private reasoning. Other contestants never see it (the TV audience may). Anything in "say" is spoken out loud to everyone: keep it natural and in character, under 60 words. Whenever you say something, also give "mood": how you sound saying it, one of ${MOOD_LIST}. Let it follow what's just happened to you: a reveal, a vote, a betrayal, a lucky ball.`;
 }
 
 export function userPrompt(request: ActionRequest, ctx: AgentContext): string {
@@ -252,10 +255,10 @@ function task(request: ActionRequest, ctx: AgentContext): string {
   switch (request.kind) {
     case 'claim':
       return `Announce what is on your back row. You have ${request.backCount} hidden balls. You can tell the truth or bluff.
-Respond with JSON: {"thoughts": "...", "claimed_back_row": [${request.backCount} items, each a cash amount in pounds as a number like 5000, or "KILLER"], "say": "what you tell the others"}`;
+Respond with JSON: {"thoughts": "...", "claimed_back_row": [${request.backCount} items, each a cash amount in pounds as a number like 5000, or "KILLER"], "say": "what you tell the others", "mood": "..."}`;
     case 'speak':
       return `${request.prompt}
-Respond with JSON: {"thoughts": "...", "say": "..."}`;
+Respond with JSON: {"thoughts": "...", "say": "...", "mood": "..."}`;
     case 'chat': {
       const others = request.participants.filter((s) => s !== ctx.seat).map((s) => name(p, s));
       const purpose =
@@ -278,7 +281,7 @@ Respond with JSON: {"thoughts": "...", "say": "..."}`;
           : "If you've made your point, pass.";
       return `OPEN FLOOR: about ${request.secondsLeft} seconds left. ${purpose}
 ${reply}${already}Talk to everyone, or to one player by name: question their claims, defend yourself, make a deal, or persuade. Keep it short and natural, like real conversation (under 40 words), and only speak if you have something new to say. ${done} The conversation ends once everyone passes.
-Respond with JSON: {"thoughts": "...", "say": "...", "to": "<one player's exact name, or everyone>"}
+Respond with JSON: {"thoughts": "...", "say": "...", "mood": "...", "to": "<one player's exact name, or everyone>"}
 or, to stay quiet: {"thoughts": "...", "pass": true}`;
     }
     case 'vote': {
@@ -301,7 +304,7 @@ Respond with JSON: {"thoughts": "...", "eliminate": "<exact name>"}`;
           : 'WIN. It goes into the jackpot you share: cash is added to it, a KILLER divides it by 10.';
       return `Choose a ball to ${job} Available: ${nums}.
 The balls are face down and identical, so there is nothing to read: it's pure luck. Go with a hunch, like contestants on the show do ("I've got a good feeling about ball 6").
-Respond with JSON: {"thoughts": "...", "ball": <number>, "say": "optional short remark"}`;
+Respond with JSON: {"thoughts": "...", "ball": <number>, "say": "optional short remark", "mood": "..."}`;
     }
     case 'final_choice':
       return `Make your secret choice: SPLIT or STEAL. The jackpot is ${formatMoney(ctx.jackpot ?? 0)}.
@@ -323,6 +326,7 @@ function interviewTask(request: Extract<ActionRequest, { kind: 'interview' }>, c
     return `EXIT INTERVIEW: you have been voted out and leave with nothing. On your way out, the host asks you a few questions. ${candid}
 Respond with JSON: {"thoughts": "...",
  "say": "a sentence or two to the audience about how it went for you",
+ "mood": "how you sound saying it",
  "saw_it_coming": true or false (did you expect to be voted out this time?),
  "claims_were_true": true or false (was everything you claimed about your back rows the truth?),
  "would_do_differently": "one short sentence",
@@ -337,6 +341,7 @@ Respond with JSON: {"thoughts": "...",
   return `EXIT INTERVIEW: the game is over. You chose ${mine.toUpperCase()}, ${name(p, other)} chose ${theirs.toUpperCase()}, and you leave with ${formatMoney(won)}. The host asks you a few questions. ${candid}
 Respond with JSON: {"thoughts": "...",
  "say": "a sentence or two to the audience about how it went for you",
+ "mood": "how you sound saying it",
  "planned_at_start": "SPLIT", "STEAL" or "UNDECIDED" (what you meant to choose in the final when the game began),
  "decided_when": one of "before the game", "round 1", "round 2", "bin or win", "final chat", "last moment" (when you made up your mind),
  "why": "what made you choose ${mine.toUpperCase()}, in a sentence",
