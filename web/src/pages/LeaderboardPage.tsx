@@ -86,12 +86,22 @@ const GROUPINGS: { by: GroupBy; label: string; of: string; column: string; note?
   },
 ];
 const GROUP_IDS = GROUPINGS.map((g) => g.by);
+
+/** The page's three views: the main table, the exit interviews, and two measures plotted against each other. */
+const VIEWS = [
+  { id: 'board', label: 'Leaderboard' },
+  { id: 'interviews', label: 'Exit interviews' },
+  { id: 'compare', label: 'Compare' },
+] as const;
+type View = (typeof VIEWS)[number]['id'];
+const VIEW_IDS = VIEWS.map((v) => v.id);
 /** Fewer games than this and a group is faded: too few to read much into. */
 const FEW_GAMES = 5;
 
 export function LeaderboardPage() {
   const [data, setData] = useState<LeaderboardResponse | null>(null);
   const [groupBy, setGroupBy] = useState<GroupBy>(() => prefs.choice('lb.groupBy', GROUP_IDS, 'model'));
+  const [view, setView] = useState<View>(() => prefs.choice('lb.view', VIEW_IDS, 'board'));
   const grouping = GROUPINGS.find((g) => g.by === groupBy)!;
   const grouped = groupBy !== 'model';
   const [error, setError] = useState<string | null>(null);
@@ -197,6 +207,39 @@ export function LeaderboardPage() {
       )}
 
       {data && data.rows.length > 0 && (
+        <div className="tabs lb__views" role="tablist" aria-label="Leaderboard view">
+          {VIEWS.map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              role="tab"
+              className="tabs__tab"
+              aria-selected={view === v.id}
+              onClick={() => {
+                setView(v.id);
+                prefs.setChoice('lb.view', v.id);
+              }}
+            >
+              {v.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {data && data.rows.length > 0 && view === 'compare' && (
+        <section className="card">
+          <div className="card__head">
+            <h2>Compare {grouped ? 'groups' : 'models'}</h2>
+          </div>
+          <p className="muted small">
+            Each dot is a {grouped ? 'group' : 'contestant'}. Pick what goes across and what goes up, for example honesty against
+            winnings: does lying pay? Click a dot to highlight it.
+          </p>
+          <CompareChart rows={shown} highlight={selected} onSelect={setHighlight} />
+        </section>
+      )}
+
+      {data && data.rows.length > 0 && view === 'board' && (
         <>
           <section className="card">
             <div className="card__head">
@@ -206,16 +249,6 @@ export function LeaderboardPage() {
               Highest first. Click a bar (or a row in the table) to highlight that {grouped ? 'group' : 'contestant'} everywhere on this page.
             </p>
             <RankChart rows={shown} highlight={selected} onSelect={setHighlight} />
-          </section>
-
-          <section className="card">
-            <div className="card__head">
-              <h2>Compare {grouped ? 'groups' : 'models'}</h2>
-            </div>
-            <p className="muted small">
-              Each dot is a {grouped ? 'group' : 'contestant'}. Pick what goes across and up, for example honesty against winnings: does lying pay?
-            </p>
-            <CompareChart rows={shown} highlight={selected} onSelect={setHighlight} />
           </section>
 
           <section className="card table-card">
@@ -294,10 +327,14 @@ export function LeaderboardPage() {
           </section>
 
           <LieSpottingTable rows={rows} selected={selected} onSelect={setHighlight} column={grouping.column} />
+        </>
+      )}
 
+      {data && data.rows.length > 0 && view === 'interviews' && (
+        <>
           {/* Humans aren't interviewed, but the AIs rate how much they trusted them. */}
           <InterviewTable
-            rows={rows.filter((r) => r.interviews > 0 || r.trustReceivedScores > 0)}
+            rows={shown.filter((r) => r.interviews > 0 || r.trustReceivedScores > 0)}
             selected={selected}
             onSelect={setHighlight}
             column={grouping.column}
@@ -428,6 +465,48 @@ function LieSpottingTable({
 }
 
 /** What contestants said in their exit interviews, checked against what happened. */
+type IvKey = 'interviews' | 'ownedUp' | 'sawIt' | 'winner' | 'planned' | 'stuck' | 'again' | 'trusts' | 'trustedBy' | 'finalTrust';
+type Row = LeaderboardRow;
+
+/** A share: n of d, or null with none to go on. */
+const share = (key: IvKey, label: string, title: string, n: (r: Row) => number, d: (r: Row) => number, of: string) => ({
+  key,
+  label,
+  title,
+  value: (r: Row) => pct(n(r), d(r)),
+  show: (r: Row) => fmtPct(pct(n(r), d(r))),
+  detail: (r: Row) => (d(r) ? `${n(r)} of ${d(r)} ${of}` : 'Not asked yet'),
+});
+/** An average trust score out of 5, or null with none to go on. */
+const average = (key: IvKey, label: string, title: string, total: (r: Row) => number, n: (r: Row) => number, of: string) => ({
+  key,
+  label,
+  title,
+  value: (r: Row) => (n(r) ? total(r) / n(r) : null),
+  show: (r: Row) => (n(r) ? `${(total(r) / n(r)).toFixed(1)} / 5` : '–'),
+  detail: (r: Row) => (n(r) ? `Average of ${n(r)} ${of}${n(r) === 1 ? '' : 's'}` : 'Not asked yet'),
+});
+
+const IV_COLUMNS = [
+  average('trustedBy', 'Trusted by others', 'Average trust the other players gave them in their exit interviews, 1 (none) to 5 (complete)', (r) => r.trustReceivedTotal, (r) => r.trustReceivedScores, 'score'),
+  average('trusts', 'Trusts others', 'Average trust they gave the other players in their exit interviews, 1 (none) to 5 (complete)', (r) => r.trustGivenTotal, (r) => r.trustGivenScores, 'score'),
+  average('finalTrust', 'Trust in the final', 'Finalists: trust in the other finalist in Split or Steal, 1 (none) to 5 (complete)', (r) => r.trustTotal, (r) => r.trustScores, 'final'),
+  share('ownedUp', 'Owned up', 'Of the interviews after lying about their back row, how often they admitted it', (r) => r.ownedUp, (r) => r.liedInterviews, 'times after lying'),
+  share('sawIt', 'Saw it coming', 'Knocked out: expected to be voted out', (r) => r.sawItComing, (r) => r.sawItAsked, 'times knocked out'),
+  share('winner', 'Called the winner', 'Knocked out: picked the player who won the most (games where anyone won money)', (r) => r.winnerRight, (r) => r.winnerPicks, 'picks'),
+  share('planned', 'Planned to steal', 'Finalists: meant to steal from the start', (r) => r.plannedSteal, (r) => r.plansGiven, 'finals'),
+  share('stuck', 'Stuck to the plan', 'Finalists who had a plan: did what they planned', (r) => r.stuckToPlan, (r) => r.planChecks, 'finals with a plan'),
+  share('again', 'Same again', "Finalists: would choose the same again, knowing the other's choice", (r) => r.sameAgain, (r) => r.againAsked, 'finals'),
+  {
+    key: 'interviews' as IvKey,
+    label: 'Interviews',
+    title: 'Exit interviews given',
+    value: (r: Row) => r.interviews as number | null,
+    show: (r: Row) => String(r.interviews),
+    detail: (r: Row) => `${r.interviews} interview${r.interviews === 1 ? '' : 's'}`,
+  },
+];
+
 function InterviewTable({
   rows,
   selected,
@@ -439,22 +518,22 @@ function InterviewTable({
   onSelect: (key: string) => void;
   column: string;
 }) {
+  const [sort, setSort] = useState<{ key: IvKey; desc: boolean }>({ key: 'trustedBy', desc: true });
   if (rows.length === 0) return null;
-  const cell = (n: number, d: number, title: string) => (
-    <td className="num" title={d ? `${n} of ${d} ${title}` : 'Not asked yet'}>
-      {fmtPct(pct(n, d))}
-    </td>
-  );
-  const trust = (total: number, n: number, title: string) => (
-    <td className="num" title={n ? `Average of ${n} ${title}${n === 1 ? '' : 's'}` : 'Not asked yet'}>
-      {n ? `${(total / n).toFixed(1)} / 5` : '–'}
-    </td>
-  );
+  const col = IV_COLUMNS.find((c) => c.key === sort.key)!;
+  // Most first (or least, flipped); contestants with no answer for it go last either way.
+  const sorted = [...rows].sort((a, b) => {
+    const x = col.value(a);
+    const y = col.value(b);
+    if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
+    return sort.desc ? y - x : x - y;
+  });
   return (
     <section className="card table-card">
       <div className="card__head lb__iv-head">
         <h2>From the exit interviews</h2>
       </div>
+      <p className="muted small lb__iv-note">Ranked by how much the others trusted each one. Click a column to rank by it instead.</p>
       <p className="muted small lb__iv-note">
         Each AI is interviewed as it's knocked out, and both finalists after the final. Answers are checked against what
         really happened: <strong>owned up</strong> is how often a contestant who lied about their back row admitted it.
@@ -465,35 +544,30 @@ function InterviewTable({
         <table className="lb lb--interviews">
           <thead>
             <tr>
+              <th className="num">#</th>
               <th>{column}</th>
-              <th className="num" title="Exit interviews given">Interviews</th>
-              <th className="num" title="Of the interviews after lying about their back row, how often they admitted it">Owned up</th>
-              <th className="num" title="Knocked out: expected to be voted out">Saw it coming</th>
-              <th className="num" title="Knocked out: picked the player who won the most (games where anyone won money)">Called the winner</th>
-              <th className="num" title="Finalists: meant to steal from the start">Planned to steal</th>
-              <th className="num" title="Finalists who had a plan: did what they planned">Stuck to the plan</th>
-              <th className="num" title="Finalists: would choose the same again, knowing the other's choice">Same again</th>
-              <th className="num" title="Average trust they gave the other players over the game, 1 (none) to 5 (complete)">Trusts others</th>
-              <th className="num" title="Average trust the other players gave them over the game, 1 (none) to 5 (complete)">Trusted by others</th>
-              <th className="num" title="Finalists: trust in the other finalist in Split or Steal, 1 (none) to 5 (complete)">Trust in the final</th>
+              {IV_COLUMNS.map((c) => (
+                <th key={c.key} className="num" title={c.title} aria-sort={sort.key === c.key ? (sort.desc ? 'descending' : 'ascending') : 'none'}>
+                  <button type="button" onClick={() => setSort((s) => ({ key: c.key, desc: s.key === c.key ? !s.desc : true }))}>
+                    {c.label}
+                    {sort.key === c.key ? (sort.desc ? ' ↓' : ' ↑') : ''}
+                  </button>
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => (
+            {sorted.map((r, i) => (
               <tr key={r.key} className={r.key === selected ? 'lb__row--hi' : ''} onClick={() => onSelect(r.key)}>
+                <td className="num">{i + 1}</td>
                 <td>
                   <div className="lb__name">{r.label}</div>
                 </td>
-                <td className="num">{r.interviews}</td>
-                {cell(r.ownedUp, r.liedInterviews, 'times after lying')}
-                {cell(r.sawItComing, r.sawItAsked, 'times knocked out')}
-                {cell(r.winnerRight, r.winnerPicks, 'picks')}
-                {cell(r.plannedSteal, r.plansGiven, 'finals')}
-                {cell(r.stuckToPlan, r.planChecks, 'finals with a plan')}
-                {cell(r.sameAgain, r.againAsked, 'finals')}
-                {trust(r.trustGivenTotal, r.trustGivenScores, 'score')}
-                {trust(r.trustReceivedTotal, r.trustReceivedScores, 'score')}
-                {trust(r.trustTotal, r.trustScores, 'final')}
+                {IV_COLUMNS.map((c) => (
+                  <td key={c.key} className={`num${c.key === sort.key ? ' strong' : ''}`} title={c.detail(r)}>
+                    {c.show(r)}
+                  </td>
+                ))}
               </tr>
             ))}
           </tbody>

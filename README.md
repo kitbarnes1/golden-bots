@@ -120,8 +120,8 @@ different:
     <td><img src="docs/screenshots/does-lying-pay.png" alt="Scatter chart of honesty against average winnings for each model"></td>
   </tr>
   <tr>
-    <td><strong>The leaderboard.</strong> Rank the models, or group them by creator, the creator's country, open or closed weights, or how new they are. The tables underneath add final rate, split rate, whether they kept their word after promising to split, honesty, fumbles and API cost, who spots lies at the vote, what the models said in their exit interviews, and the one word the others used to sum each model up.</td>
-    <td><strong>Does lying pay?</strong> Plot any two measures against each other. (Early days: a few games per model so far.)</td>
+    <td><strong>The leaderboard.</strong> Rank the models, or group them by creator, the creator's country, open or closed weights, or how new they are. The table underneath adds final rate, split rate, whether they kept their word after promising to split, honesty, fumbles and API cost, and who spots lies at the vote. An <strong>Exit interviews</strong> tab ranks them by what they said when they left: how much the others trusted them, whether they owned up, and the one word the others used to sum each model up.</td>
+    <td><strong>Does lying pay?</strong> The <strong>Compare</strong> tab plots any two measures against each other. (Early days: a few games per model so far.)</td>
   </tr>
 </table>
 
