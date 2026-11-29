@@ -48,6 +48,13 @@ function load(device: 'wasm' | 'webgpu'): Promise<KokoroTTS | null> {
           post({ type: 'progress', loaded, total });
         },
       });
+      // The first thing made is slow (the runtime sets itself up; on a graphics card it compiles its
+      // shaders, about 6 s). Do that now, on a word nobody hears, so the game's first line is quick.
+      try {
+        await tts.generate('Hello.', { voice: 'af_heart' });
+      } catch {
+        // A real line will show the problem, if there is one.
+      }
       post({ type: 'ready' });
       return tts;
     } catch (err) {

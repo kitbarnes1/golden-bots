@@ -4,7 +4,8 @@ import type { GameSummary, ServerInfo } from '@gb/shared';
 import { Ball } from '../components/Ball';
 import { GameList } from '../components/GameList';
 import { NewGameForm } from '../components/NewGameForm';
-import { api, errorText } from '../lib/api';
+import { api, errorText, prefs } from '../lib/api';
+import { isNatural, speaker, VOICE_MODES } from '../lib/voice/speaker';
 import { useTitle } from '../lib/useTitle';
 
 export function HomePage() {
@@ -12,6 +13,12 @@ export function HomePage() {
   const [games, setGames] = useState<GameSummary[]>([]);
   const [error, setError] = useState<string | null>(null);
   useTitle();
+
+  // Natural voices chosen before: start loading them now, so they're ready by the time a game starts.
+  useEffect(() => {
+    const mode = prefs.choice('voices', VOICE_MODES, 'off');
+    if (isNatural(mode)) speaker.setMode(mode);
+  }, []);
 
   useEffect(() => {
     api.info().then(setInfo, (e: unknown) => setError(errorText(e)));

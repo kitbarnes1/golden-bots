@@ -25,7 +25,11 @@ import { gpuAvailable, isNatural, speaker, VOICE_MODES, type VoiceMode } from '.
 /** Events that don't change anything on screen, so replays skip straight past them. */
 const SILENT = new Set<GameEvent['type']>(['awaiting_input', 'input_received', 'vote_cast', 'trust', 'chat_pass', 'paused', 'resumed']);
 /** Watching live with voices on, a line waits at most this long to be heard before it's shown anyway. */
-const MAX_HOLD_MS = 30_000;
+const MAX_HOLD_MS = 180_000;
+/** A game opened this soon after it began is voiced from its first line. */
+const JUST_STARTED_MS = 30_000;
+/** Watching with voices, further behind the live game than this and a Catch up button appears. */
+const BEHIND_NOTE_MS = 15_000;
 
 function replayDelay(e: GameEvent, speed: number): number {
   // The same suspense as live: a pause before each vote is read out.
@@ -130,25 +134,32 @@ export function GamePage() {
       liveSpoken.current = null;
       return;
     }
+    // Opened as the game starts (the usual way: straight after setting it up), it's heard from the
+    // first word; opened part way through, from now on.
+    if (liveSpoken.current === null && voicesOn && events[0] && Date.now() + game.clockSkewMs - events[0].ts < JUST_STARTED_MS) {
+      liveSpoken.current = -1;
+    }
     if (liveSpoken.current !== null && voicesOn) {
-      // Hold lines back only once the voices can actually play (not while the browser waits for a
-      // tap, or the natural voices download), or the game would seem to stand still.
-      const status = speaker.getStatus();
-      const holdBack = detail?.viewer.seat === undefined && !status.needsTap && (voiceMode === 'basic' || status.natural === 'ready');
+      // Watching, everything waits for the voices, from the start: while they load, and while the
+      // browser won't play sound until the page is tapped (the notice says so). Being a little behind
+      // the live game matters less than hearing and seeing it together; Catch up skips ahead.
+      const holdBack = detail?.viewer.seat === undefined;
       for (const e of events) {
         if (e.seq <= liveSpoken.current) continue;
         const line = lineFor(e, view.players, detail?.viewer.seat);
         if (!line) continue;
         if (!holdBack) {
+          // Playing: text straight away, and voices that skip what's fallen behind.
           void speaker.say(line, { live: true });
           continue;
         }
         const seq = e.seq;
         const letGo = () => setHeldBack((held) => (held.includes(seq) ? held.filter((s) => s !== seq) : held));
         setHeldBack((held) => [...held, seq]);
-        // Whatever happens to the voices, nothing is held back for long.
+        // Only a voice that's stuck lets a line through unheard.
         const guard = setTimeout(letGo, MAX_HOLD_MS);
-        void speaker.say(line, { live: true, onStart: letGo }).then(() => {
+        // Not \`live\`: watching, nothing is skipped to catch up (Catch up does that, when asked).
+        void speaker.say(line, { onStart: letGo }).then(() => {
           clearTimeout(guard);
           letGo();
         });
@@ -331,6 +342,8 @@ export function GamePage() {
   const myAwaiting = !replaying && view.awaiting && view.awaiting.seat === mySeat ? view.awaiting : undefined;
   // While lines are held back to be heard, the game is further on than the screen shows: who's thinking is about later moves.
   const holding = heldBack.length > 0 && !replaying;
+  // How far the screen (and the voices) are behind the live game, while lines wait to be heard.
+  const behindMs = holding && events.length > 0 ? (events.at(-1)!.ts - (shown.at(-1)?.ts ?? events[0]!.ts)) : 0;
   const thinking = live && !replaying && !holding ? game.waitingOn : [];
   const talkOf = (seat: number) => seatTalk(talk, seat, view.players, mySeat);
   const votingOpen = view.seats.some((s) => s.voted) && !view.votes;
@@ -475,7 +488,22 @@ export function GamePage() {
         </p>
       )}
       {live && !game.connected && <p className="notice">Reconnecting to the live game…</p>}
-      <VoiceNotice mode={voiceMode} status={voiceStatus} />
+      {live && holding && (behindMs > BEHIND_NOTE_MS || voiceStatus.needsTap) && (
+        <p className="notice notice--row" role="status">
+          <span>
+            {voiceStatus.needsTap
+              ? 'Tap or click anywhere to start the voices. The game waits on screen until then, so you hear it from the start.'
+              : voiceStatus.natural === 'loading'
+                ? 'Getting the voices ready. The game waits on screen, so you hear it from the start.'
+              : `The voices are ${Math.round(behindMs / 1000)} seconds behind the live game, so you hear and see it together.`}
+          </span>
+          <button type="button" className="btn btn--small" onClick={() => speaker.stop()}>
+            Catch up
+          </button>
+        </p>
+      )}
+      {/* (While the game is held for the voices, the note above asks for the tap.) */}
+      <VoiceNotice mode={voiceMode} status={voiceStatus} tapAsked={live && holding} />
 
       <div className="game__layout">
         <div className="game__stage">
@@ -629,7 +657,7 @@ export function GamePage() {
 }
 
 /** How the voices are getting on: downloading, not possible here, or waiting for a tap before the browser allows sound. */
-function VoiceNotice({ mode, status }: { mode: VoiceMode; status: ReturnType<typeof speaker.getStatus> }) {
+function VoiceNotice({ mode, status, tapAsked }: { mode: VoiceMode; status: ReturnType<typeof speaker.getStatus>; tapAsked: boolean }) {
   if (mode === 'off') return null;
   const mb = (n: number) => Math.round(n / 1_000_000);
   if (isNatural(mode) && status.natural === 'loading') {
@@ -651,7 +679,7 @@ function VoiceNotice({ mode, status }: { mode: VoiceMode; status: ReturnType<typ
       </p>
     );
   }
-  if (status.needsTap) return <p className="notice">Tap or click anywhere on the page to let the voices speak.</p>;
+  if (status.needsTap && !tapAsked) return <p className="notice">Tap or click anywhere on the page to let the voices speak.</p>;
   return null;
 }
 
