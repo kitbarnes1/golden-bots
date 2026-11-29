@@ -15,15 +15,27 @@ export function voiceOf(p: PlayerInfo | undefined): string | null {
  * and remarks while picking balls. A viewer never hears their own lines.
  */
 export function lineFor(e: GameEvent | undefined, players: PlayerInfo[], viewerSeat?: number): Line | null {
-  if (!e) return null;
-  if (e.type === 'host') return { text: e.text, voice: HOST_VOICE.id, chatter: false };
-  const said =
-    e.type === 'claim' || e.type === 'ball_picked'
-      ? { seat: e.seat, text: e.say, chatter: false }
-      : e.type === 'speech'
-        ? { seat: e.seat, text: e.say, chatter: true }
-        : null;
-  if (!said?.text || said.seat === viewerSeat) return null;
+  const said = sayingOf(e);
+  if (!e || !said) return null;
+  if (said.seat === 'host') return { text: said.text, voice: HOST_VOICE.id, chatter: false, seat: 'host', to: null, seq: e.seq };
+  if (said.seat === viewerSeat) return null;
   const voice = voiceOf(players[said.seat]);
-  return voice ? { text: said.text, voice, chatter: said.chatter } : null;
+  return voice ? { ...said, voice, chatter: e.type === 'speech', seq: e.seq } : null;
+}
+
+export interface Saying {
+  /** A seat, or the host. */
+  seat: number | 'host';
+  /** Who it's said to: a seat, or null for everyone. */
+  to: number | null;
+  text: string;
+}
+
+/** Who says what to whom in an event, if anyone does: the host, claims, table talk and remarks while picking balls. */
+export function sayingOf(e: GameEvent | undefined): Saying | null {
+  if (!e) return null;
+  if (e.type === 'host') return e.text ? { seat: 'host', to: null, text: e.text } : null;
+  if (e.type === 'claim' || e.type === 'ball_picked') return e.say ? { seat: e.seat, to: null, text: e.say } : null;
+  if (e.type === 'speech') return e.say ? { seat: e.seat, to: e.to ?? null, text: e.say } : null;
+  return null;
 }

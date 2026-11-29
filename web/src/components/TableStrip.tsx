@@ -3,6 +3,7 @@ import { claimIsTruthful, formatMoney } from '@gb/shared';
 import { SEAT_COLORS, type GameView, type SeatView } from '../lib/gameState';
 import { Ball, ChoiceBall } from './Ball';
 import { modelOf } from '../lib/players';
+import { TalkTag, talkClass, talkStyle, VoiceBars, type SeatTalk } from './Talking';
 
 interface Props {
   view: GameView;
@@ -10,13 +11,15 @@ interface Props {
   reveal: boolean;
   mySeat?: number;
   thinking: number[];
+  /** Who's talking, or being talked to, by seat. */
+  talkOf?: (seat: number) => SeatTalk | undefined;
 }
 
 /**
  * The table at a glance, for narrow screens: pinned above the feed so the balls
  * stay in view while you read. (Wide screens show the full stage beside the feed.)
  */
-export function TableStrip({ view, reveal, mySeat, thinking }: Props) {
+export function TableStrip({ view, reveal, mySeat, thinking, talkOf }: Props) {
   const color = (seat: number) => ({ '--seat': SEAT_COLORS[seat % SEAT_COLORS.length] }) as CSSProperties;
 
   if (view.stage === 'bow' && view.board) {
@@ -45,9 +48,14 @@ export function TableStrip({ view, reveal, mySeat, thinking }: Props) {
         <span className="strip__money">{formatMoney(f.jackpot)}</span>
         {f.seats.map((seat) => {
           const s = view.seats[seat]!;
+          const talk = talkOf?.(seat);
           return (
-            <span key={seat} className="strip__finalist" style={color(seat)}>
-              <span className="strip__name">{s.info.name}</span>
+            <span key={seat} className={`strip__finalist${talkClass(talk, 'strip__finalist')}`} style={{ ...color(seat), ...talkStyle(talk) }}>
+              <span className="strip__name">
+                {talk?.to !== undefined && <VoiceBars still={!talk.audible} />}
+                {s.info.name}
+              </span>
+              {talk && <TalkTag talk={talk} />}
               {s.finalChoice ? (
                 <ChoiceBall choice={s.finalChoice} revealed size="xs" />
               ) : (
@@ -64,25 +72,47 @@ export function TableStrip({ view, reveal, mySeat, thinking }: Props) {
   return (
     <section className="strip" aria-label="The table">
       {view.seats.map((s) => (
-        <Seat key={s.info.seat} seat={s} reveal={reveal} isYou={s.info.seat === mySeat} thinking={thinking.includes(s.info.seat)} style={color(s.info.seat)} />
+        <Seat
+          key={s.info.seat}
+          seat={s}
+          reveal={reveal}
+          isYou={s.info.seat === mySeat}
+          thinking={thinking.includes(s.info.seat)}
+          talk={talkOf?.(s.info.seat)}
+          style={color(s.info.seat)}
+        />
       ))}
     </section>
   );
 }
 
-function Seat({ seat, reveal, isYou, thinking, style }: { seat: SeatView; reveal: boolean; isYou: boolean; thinking: boolean; style: CSSProperties }) {
+interface SeatProps {
+  seat: SeatView;
+  reveal: boolean;
+  isYou: boolean;
+  thinking: boolean;
+  talk: SeatTalk | undefined;
+  style: CSSProperties;
+}
+
+function Seat({ seat, reveal, isYou, thinking, talk, style }: SeatProps) {
   const out = seat.eliminatedStage !== null;
   const back = out ? (seat.revealed?.back ?? []) : seat.back;
   const showBack = out || (back !== null && (reveal || isYou || seat.backShown === true));
   const lying = !out && showBack && seat.claim && back ? !claimIsTruthful(seat.claim, back) : null;
 
   return (
-    <div className={`strip__seat ${out ? 'strip__seat--out' : ''} ${thinking ? 'strip__seat--thinking' : ''}`} style={style}>
+    <div
+      className={`strip__seat ${out ? 'strip__seat--out' : ''} ${thinking ? 'strip__seat--thinking' : ''}${talkClass(talk, 'strip__seat')}`}
+      style={{ ...style, ...talkStyle(talk) }}
+    >
       <div className="strip__head">
         <span className="strip__name" title={modelOf(seat.info) ?? undefined}>
+          {talk?.to !== undefined && <VoiceBars still={!talk.audible} />}
           {seat.info.name}
           {isYou && ' (you)'}
         </span>
+        {talk && <TalkTag talk={talk} />}
         {out ? (
           <span className="strip__badge">Out</span>
         ) : (

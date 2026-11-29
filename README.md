@@ -81,7 +81,9 @@ different:
   [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) model reads the host, the claims and the
   chat aloud, running entirely in your browser: no paid service, and nothing leaves your device.
   It's a one-off download of about 90 MB, cached after that. **Basic** uses your browser's own
-  voices instead. Replays wait for each line; a live game skips chatter that's fallen behind.
+  voices instead. When you're watching or replaying, each line appears as it's heard. Whoever is
+  talking lights up, along with who they're talking to. A live game skips chatter that's fallen
+  behind.
 
 ## Screenshots
 
