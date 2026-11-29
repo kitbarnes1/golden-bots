@@ -50,7 +50,32 @@ interface Render {
   chunks: AudioBuffer[];
   finished: boolean;
   onChange: (() => void) | null;
+  /** Characters in the line, and seconds of it made so far (at the voice's own speed). */
+  chars: number;
+  made: number;
 }
+
+/**
+ * Kokoro leaves about a quarter of a second of silence before each sentence and half a second
+ * after it. Trimmed to this much (seconds), sentences follow on with a natural pause.
+ */
+const KEEP_BEFORE = 0.03;
+const KEEP_AFTER = 0.15;
+/** Quieter than this counts as silence. */
+const SILENT = 0.01;
+
+/** Samples with the silence at either end trimmed down to a short pause. */
+function trimmed(samples: Float32Array, sampleRate: number): Float32Array {
+  let start = 0;
+  while (start < samples.length && Math.abs(samples[start]!) < SILENT) start++;
+  if (start === samples.length) return samples;
+  let end = samples.length - 1;
+  while (end > start && Math.abs(samples[end]!) < SILENT) end--;
+  return samples.subarray(Math.max(0, start - Math.round(KEEP_BEFORE * sampleRate)), Math.min(samples.length, end + 1 + Math.round(KEEP_AFTER * sampleRate)));
+}
+
+/** A little over this much spare, in seconds, before a line starts, in case a sentence is slower to make than expected. */
+const SPARE_S = 1;
 
 /**
  * A live game can say things faster than they can be voiced, so keeping up beats saying everything:
@@ -95,6 +120,15 @@ class Speaker {
   private readonly renders = new Map<string, Render>();
   private readonly byId = new Map<number, Render>();
   private readyWaiters: ((ok: boolean) => void)[] = [];
+  /**
+   * How fast this device makes speech (seconds of it per second of waiting) and how long a
+   * character takes to say, learned as lines are made. A slow device makes speech slower than it's
+   * said, so a line only starts once enough is made to play to the end without stopping.
+   */
+  private makeRate = 0.5;
+  private secondsPerChar = 0.065;
+  /** When the worker last handed back a sentence, or started on a line after being idle. */
+  private workerMark = 0;
 
   // For React's useSyncExternalStore.
   subscribe = (fn: () => void) => {
@@ -270,14 +304,21 @@ class Speaker {
       const r = this.byId.get(msg.id);
       if (!r) return;
       this.ctx ??= new AudioContext();
-      const buffer = this.ctx.createBuffer(1, msg.samples.length, msg.sampleRate);
-      buffer.copyToChannel(msg.samples as Float32Array<ArrayBuffer>, 0);
+      const now = performance.now();
+      const samples = trimmed(msg.samples, msg.sampleRate);
+      const seconds = samples.length / msg.sampleRate;
+      if (now > this.workerMark) this.makeRate = 0.7 * this.makeRate + 0.3 * Math.min(10, (seconds * 1000) / (now - this.workerMark));
+      this.workerMark = now;
+      const buffer = this.ctx.createBuffer(1, samples.length, msg.sampleRate);
+      buffer.copyToChannel(samples as Float32Array<ArrayBuffer>, 0);
       r.chunks.push(buffer);
+      r.made += buffer.duration;
       r.onChange?.();
     } else if (msg.type === 'done') {
       const r = this.byId.get(msg.id);
       if (!r) return;
       if (msg.error) console.warn('A line could not be voiced:', msg.error);
+      if (!msg.error && r.chars >= 20 && r.made > 0) this.secondsPerChar = 0.7 * this.secondsPerChar + 0.3 * (r.made / r.chars);
       r.finished = true;
       r.onChange?.();
     }
@@ -300,7 +341,9 @@ class Speaker {
     const key = keyOf(line);
     const existing = this.renders.get(key);
     if (existing) return existing;
-    const r: Render = { id: ++this.nextId, key, chunks: [], finished: false, onChange: null };
+    // The worker makes one line at a time: if it had nothing to do, its clock starts now.
+    if (![...this.renders.values()].some((x) => !x.finished)) this.workerMark = performance.now();
+    const r: Render = { id: ++this.nextId, key, chunks: [], finished: false, onChange: null, chars: line.text.length, made: 0 };
     this.renders.set(key, r);
     this.byId.set(r.id, r);
     // A pitch shift comes from playing faster or slower (see playNatural), so the speed asked for here allows for it.
@@ -377,8 +420,12 @@ class Speaker {
         if (pending === 0) settle();
       }
     };
+    // Held back until it can play through without stopping between sentences (see readyToPlay).
+    let begun = false;
     r.onChange = () => {
       stillWaiting();
+      if (!begun && !this.readyToPlay(r)) return;
+      begun = true;
       for (const buffer of r.chunks.splice(0)) {
         const source = ctx.createBufferSource();
         source.buffer = buffer;
@@ -403,6 +450,19 @@ class Speaker {
     };
     r.onChange();
     return { made: madeP, played: playedP };
+  }
+
+  /**
+   * Can this line start without running dry part way? Yes once it's all made, or once what's
+   * made lasts long enough to cover making the rest: if speech is made at `makeRate` seconds a
+   * second, the rest (R seconds, guessed from its length) takes R / makeRate to make, while R
+   * of it plays as it comes, so what's made already needs to cover the difference.
+   */
+  private readyToPlay(r: Render): boolean {
+    if (r.finished) return true;
+    if (r.made === 0) return false;
+    const rest = Math.max(0, r.chars * this.secondsPerChar - r.made);
+    return r.made >= rest * Math.max(0, 1 / this.makeRate - 1) + SPARE_S;
   }
 
   // ------------------------------------------------------------ basic
