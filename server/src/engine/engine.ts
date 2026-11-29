@@ -19,6 +19,7 @@ import {
   type GameOptions,
   type InterviewAnswers,
   type LiveStatus,
+  type Mood,
   type Payout,
   type PauseReason,
   type PlayerInfo,
@@ -269,7 +270,7 @@ export class GameEngine {
 
   async run(): Promise<GameResult> {
     this.push({ type: 'game_started', players: this.deps.players, options: this.deps.options });
-    this.say(this.host.welcome(this.seats.map((s) => s.info.name)));
+    this.say(this.host.welcome(this.seats.map((s) => s.info.name)), 'cheerful');
 
     await this.eliminationRound('r1');
     await this.eliminationRound('r2');
@@ -421,7 +422,7 @@ export class GameEngine {
       s.claim = res.claim;
       s.stats.claims++;
       if (claimIsTruthful(res.claim, s.back)) s.stats.truthfulClaims++;
-      this.push({ type: 'claim', stage, seat, claim: res.claim, say: res.say });
+      this.push({ type: 'claim', stage, seat, claim: res.claim, say: res.say, ...(res.mood ? { mood: res.mood } : {}) });
       if (!this.isHuman(seat)) await this.letHumanRead();
     }
 
@@ -484,7 +485,7 @@ export class GameEngine {
   private async tieBreak(stage: 'r1' | 'r2', tied: number[]): Promise<number> {
     const deciders = this.activeSeats().filter((s) => !tied.includes(s));
     this.push({ type: 'tie', stage, tied, deciders });
-    this.say(this.host.tie(this.names(tied), this.names(deciders)));
+    this.say(this.host.tie(this.names(tied), this.names(deciders)), 'excited');
 
     if (deciders.length > 0) {
       for (const seat of tied) {
@@ -560,7 +561,7 @@ export class GameEngine {
     const claim = s.claim ?? [];
     const truthful = claimIsTruthful(claim, s.back);
     this.push({ type: 'eliminated', stage, seat, front: s.front, back: s.back, claim, truthful });
-    this.say(this.host.eliminated(s.info.name, s.back, truthful));
+    this.say(this.host.eliminated(s.info.name, s.back, truthful), 'sad');
     s.front = [];
     s.back = [];
 
@@ -655,7 +656,7 @@ export class GameEngine {
       index,
       ball,
       jackpot: board.jackpot,
-      ...(res.kind === 'pick' && res.say ? { say: res.say } : {}),
+      ...(res.kind === 'pick' && res.say ? { say: res.say, ...(res.mood ? { mood: res.mood } : {}) } : {}),
     });
     if (res.kind === 'pick' && res.say && !this.isHuman(seat)) await this.letHumanRead();
   }
@@ -721,7 +722,8 @@ export class GameEngine {
     }
 
     this.push({ type: 'final_reveal', choices, outcome, payouts });
-    this.say(this.host.reveal(outcome, jackpot, [this.seats[order[0]]!.info.name, this.seats[order[1]]!.info.name], stealer));
+    const tone: Record<FinalOutcome, Mood> = { both_split: 'excited', one_steal: 'shocked', both_steal: 'sad' };
+    this.say(this.host.reveal(outcome, jackpot, [this.seats[order[0]]!.info.name, this.seats[order[1]]!.info.name], stealer), tone[outcome]);
 
     // Last words now the balls are open. Whoever was stolen from gets in first.
     const first = outcome === 'one_steal' ? choices.find((c) => c.choice === 'split')!.seat : order[0];
@@ -833,7 +835,7 @@ export class GameEngine {
         const answeringHuman = askedBy !== undefined && this.isHuman(askedBy);
         const repeat = say !== null && !answeringHuman && isRepeat(floor.said.get(next) ?? [], say);
         if (res.kind === 'chat' && say && !repeat) {
-          this.recordChat(floor, next, say, res.to);
+          this.recordChat(floor, next, say, res.to, res.mood);
           await this.letHumanRead();
         } else {
           floor.passed.add(next);
@@ -878,7 +880,7 @@ export class GameEngine {
     return quietest(eligible);
   }
 
-  private recordChat(floor: Floor, seat: number, say: string, to: number | null): void {
+  private recordChat(floor: Floor, seat: number, say: string, to: number | null, mood?: Mood): void {
     const target = to !== null && to !== seat && floor.participants.includes(to) ? to : null;
     floor.messages++;
     floor.history.push(seat);
@@ -890,7 +892,7 @@ export class GameEngine {
     floor.counts.set(seat, (floor.counts.get(seat) ?? 0) + 1);
     // Something new was said, so everyone may want to respond again.
     floor.passed.clear();
-    this.push({ type: 'speech', stage: floor.stage, seat, say, ...(target !== null ? { to: target } : {}) });
+    this.push({ type: 'speech', stage: floor.stage, seat, say, ...(target !== null ? { to: target } : {}), ...(mood ? { mood } : {}) });
     floor.wake?.();
   }
 
@@ -951,7 +953,7 @@ export class GameEngine {
   private async speak(seat: number, request: Extract<ActionRequest, { kind: 'speak' }>): Promise<void> {
     const res = await this.ask(seat, request);
     if (res.kind === 'speak' && res.say) {
-      this.push({ type: 'speech', stage: request.stage, seat, say: res.say });
+      this.push({ type: 'speech', stage: request.stage, seat, say: res.say, ...(res.mood ? { mood: res.mood } : {}) });
       if (!this.isHuman(seat)) await this.letHumanRead();
     }
   }
@@ -1153,8 +1155,8 @@ export class GameEngine {
     this.deps.emit(event);
   }
 
-  private say(text: string): void {
-    this.push({ type: 'host', text });
+  private say(text: string, mood?: Mood): void {
+    this.push({ type: 'host', text, ...(mood ? { mood } : {}) });
   }
 
   private status(waitingOn?: number[]): void {

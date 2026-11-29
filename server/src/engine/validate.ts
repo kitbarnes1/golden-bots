@@ -1,10 +1,12 @@
 import {
   DECISION_POINTS,
+  parseMood,
   type ActionRequest,
   type ActionResponse,
   type ClaimValue,
   type DecisionPoint,
   type InterviewAnswers,
+  type Mood,
   type TrustRating,
   type VoteRating,
 } from '@gb/shared';
@@ -60,18 +62,19 @@ export function validateResponse(request: ActionRequest, raw: unknown): Validati
         }
         claim.push(parsed);
       }
-      return { ok: true, value: { kind: 'claim', claim, say: cleanSay(r.say) } };
+      const say = cleanSay(r.say);
+      return { ok: true, value: { kind: 'claim', claim, say, ...moodOf(say, r.mood) } };
     }
     case 'speak': {
       const say = cleanSay(r.say);
       if (!say) return fail('say must be a non-empty string.');
-      return { ok: true, value: { kind: 'speak', say } };
+      return { ok: true, value: { kind: 'speak', say, ...moodOf(say, r.mood) } };
     }
     case 'chat': {
       // An empty message (or an explicit pass) means "nothing to add right now".
       const say = r.pass === true ? '' : cleanSay(r.say);
       const to = typeof r.to === 'number' && request.participants.includes(r.to) ? r.to : null;
-      return { ok: true, value: { kind: 'chat', say: say || null, to: say ? to : null } };
+      return { ok: true, value: { kind: 'chat', say: say || null, to: say ? to : null, ...moodOf(say, r.mood) } };
     }
     case 'vote':
     case 'tie_decide': {
@@ -90,7 +93,7 @@ export function validateResponse(request: ActionRequest, raw: unknown): Validati
         return fail('That ball is not available to pick.');
       }
       const say = cleanSay(r.say);
-      return { ok: true, value: { kind: 'pick', index, ...(say ? { say } : {}) } };
+      return { ok: true, value: { kind: 'pick', index, ...(say ? { say, ...moodOf(say, r.mood) } : {}) } };
     }
     case 'final_choice': {
       const choice = typeof r.choice === 'string' ? r.choice.trim().toLowerCase() : '';
@@ -102,6 +105,7 @@ export function validateResponse(request: ActionRequest, raw: unknown): Validati
       // fields under `answers`, and must pass again as it is.
       const a = r.kind === 'interview' && r.answers && typeof r.answers === 'object' ? (r.answers as Record<string, unknown>) : r;
       const answers: InterviewAnswers = { say: cleanSay(a.say), claimsTrue: yesNo(a.claimsTrue) };
+      Object.assign(answers, moodOf(answers.say, a.mood));
       if (request.when === 'eliminated') {
         answers.sawItComing = yesNo(a.sawItComing);
         answers.winnerPick = typeof a.winnerPick === 'number' && request.candidates.includes(a.winnerPick) ? a.winnerPick : null;
@@ -120,6 +124,12 @@ export function validateResponse(request: ActionRequest, raw: unknown): Validati
       return { ok: true, value: { kind: 'interview', answers } };
     }
   }
+}
+
+/** { mood } when something is said and the mood is one we know; an aside, so never a reason to fail. */
+function moodOf(say: string, value: unknown): { mood?: Mood } {
+  const mood = say ? parseMood(value) : undefined;
+  return mood ? { mood } : {};
 }
 
 /** A trust score: 1 to 5, rounded, from a number or a numeric string. */

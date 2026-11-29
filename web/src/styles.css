@@ -2939,3 +2939,14 @@ textarea {
 .feed__host .voicebars {
   margin-right: 6px;
 }
+/* An exit interview keeps its own box while it's heard: just a stronger tint. */
+.feed__interview.feed__speaking {
+  margin-inline: 0;
+  padding-inline: 12px;
+  background: color-mix(in srgb, var(--seat) 16%, transparent);
+}
+.feed__interview-head .voicebars {
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+}

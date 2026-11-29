@@ -51,6 +51,20 @@ describe('response parsing', () => {
     expect(resolvePlayer(3, [1, 2, 3], players)).toBe(3);
   });
 
+  it('keeps the mood a line is said in, in its own words or ours, and drops one it can\'t place', () => {
+    const chatReq: ActionRequest = { kind: 'chat', stage: 'r1', secondsLeft: 30, participants: [0, 1, 2] };
+    const chat = (json: Record<string, unknown>) => validateResponse(chatReq, interpret(chatReq, json, players, 0));
+    expect(chat({ say: 'You lied to us!', mood: 'Angry', to: 'GPT-5' })).toEqual({ ok: true, value: { kind: 'chat', say: 'You lied to us!', to: 1, mood: 'angry' } });
+    expect(chat({ say: 'Unbelievable.', mood: 'frustrated' })).toMatchObject({ value: { mood: 'annoyed' } });
+    expect(chat({ say: 'Hmm.', mood: 'contemplative' })).toEqual({ ok: true, value: { kind: 'chat', say: 'Hmm.', to: null } });
+    // Nothing said, no mood.
+    expect(chat({ pass: true, mood: 'sad' })).toEqual({ ok: true, value: { kind: 'chat', say: null, to: null } });
+
+    const outReq: ActionRequest = { kind: 'interview', when: 'eliminated', candidates: [1, 2], others: [1, 2] };
+    const out = validateResponse(outReq, interpret(outReq, { say: 'I told the truth and got voted off for it.', mood: 'annoyed' }, players));
+    expect(out).toMatchObject({ ok: true, value: { answers: { say: 'I told the truth and got voted off for it.', mood: 'annoyed' } } });
+  });
+
   it('maps model JSON onto validated responses', () => {
     const claimReq: ActionRequest = { kind: 'claim', stage: 'r1', backCount: 2 };
     const claim = validateResponse(claimReq, interpret(claimReq, { claimed_back_row: [5000, 'KILLER'], say: 'Hi' }, players));

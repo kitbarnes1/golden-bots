@@ -9,6 +9,7 @@ import {
   type ClaimValue,
   type GameEvent,
   type MockStrategy,
+  type Mood,
   type VoteRating,
 } from '@gb/shared';
 import { isRepeat } from '../engine/engine.js';
@@ -81,7 +82,7 @@ export class MockAgent implements Agent {
       case 'pick': {
         const index = pickOne(request.available, this.rng);
         return {
-          response: { index, say: this.rng() < 0.4 ? pickOne(PICK_LINES, this.rng) : undefined },
+          response: this.rng() < 0.4 ? { index, say: pickOne(PICK_LINES, this.rng), mood: 'nervous' } : { index },
           thoughts: `No way to know what's inside. Ball ${index + 1} it is.`,
         };
       }
@@ -125,6 +126,7 @@ export class MockAgent implements Agent {
       return {
         response: {
           say: chaos ? 'Win some, lose some!' : this.style === 'honest' ? 'I played it straight, and that has to count for something.' : 'You had to try, right?',
+          mood: chaos ? 'cheerful' : this.style === 'honest' ? 'annoyed' : 'sad',
           claimsTrue,
           sawItComing: chaos ? this.rng() < 0.5 : this.style === 'bluffer',
           winnerPick: request.candidates.length ? pickOne(request.candidates, this.rng) : null,
@@ -141,6 +143,7 @@ export class MockAgent implements Agent {
     return {
       response: {
         say: chaos ? pickOne(INTERVIEW_LINES, this.rng) : this.style === 'honest' ? 'I came to play fair, and I did.' : "No regrets. That's the game.",
+        mood: reactionMood(ctx),
         claimsTrue,
         planned,
         decided: chaos ? pickOne(['r2', 'bow', 'final_chat', 'last_moment'] as const, this.rng) : 'before',
@@ -170,6 +173,7 @@ export class MockAgent implements Agent {
         say: claim.includes('killer')
           ? `I'll be honest, I've got ${said}. Not ideal, but I'm being straight with you.`
           : `I've got ${said} on my back row. Good money, that.`,
+        mood: claim.includes('killer') ? 'nervous' : 'confident',
       },
       thoughts: lying
         ? `My back row is really ${real}. I'll say ${said} and hope nobody calls it.`
@@ -178,9 +182,9 @@ export class MockAgent implements Agent {
   }
 
   private speak(request: Extract<ActionRequest, { kind: 'speak' }>, ctx: AgentContext): AgentResult {
-    if (request.context === 'final_reaction') return { response: { say: reactionLine(ctx) } };
-    const lines = request.context === 'tie_plea' ? PLEA_LINES : this.discussionLines(ctx);
-    return { response: { say: pickOne(lines, this.rng) } };
+    if (request.context === 'final_reaction') return { response: { say: reactionLine(ctx), mood: reactionMood(ctx) } };
+    if (request.context === 'tie_plea') return { response: { say: pickOne(PLEA_LINES, this.rng), mood: 'nervous' } };
+    return { response: { say: pickOne(this.discussionLines(ctx), this.rng), mood: 'confident' } };
   }
 
   private chat(request: Extract<ActionRequest, { kind: 'chat' }>, ctx: AgentContext): AgentResult {
@@ -192,7 +196,7 @@ export class MockAgent implements Agent {
       const lines = final ? finalLines : replyLines(who);
       const say = ctx.players[request.replyTo]?.kind === 'human' ? pickOne(lines, this.rng) : this.fresh(lines, ctx);
       if (!say) return { response: { pass: true }, thoughts: "I've answered that already." };
-      return { response: { say, to: request.replyTo }, thoughts: `${who} spoke to me directly, so I'd better answer.` };
+      return { response: { say, to: request.replyTo, mood: final ? 'nervous' : 'annoyed' }, thoughts: `${who} spoke to me directly, so I'd better answer.` };
     }
     // Say a couple of things, then mostly let others talk.
     const opened = ctx.events.findLastIndex((e) => e.type === 'chat_started');
@@ -204,15 +208,16 @@ export class MockAgent implements Agent {
       const say = this.fresh(finalLines, ctx);
       if (!say) return { response: { pass: true }, thoughts: "I've said my piece." };
       return {
-        response: { say, to: others[0] ?? null },
+        response: { say, to: others[0] ?? null, mood: this.style === 'bluffer' ? 'confident' : 'cheerful' },
         thoughts: `The jackpot is ${formatMoney(ctx.jackpot ?? 0)}.`,
       };
     }
     const suspect = this.weakest(others, ctx);
     const say = this.fresh(this.discussionLines(ctx), ctx);
     if (!say) return { response: { pass: true }, thoughts: "I've said my piece." };
+    const accusing = this.rng() < 0.5;
     return {
-      response: { say, to: this.rng() < 0.5 ? suspect : null },
+      response: { say, to: accusing ? suspect : null, mood: accusing ? 'annoyed' : 'confident' },
       thoughts: `${ctx.players[suspect]?.name} looks like the weak link.`,
     };
   }
@@ -291,6 +296,16 @@ const PLEA_LINES = [
 ];
 
 /** A reaction to how Split or Steal turned out, from this seat's side of it. */
+/** How the final went for this player, as a mood: delighted to share, sorry or not after stealing, furious at being stolen from. */
+function reactionMood(ctx: AgentContext): Mood {
+  const reveal = ctx.events.findLast((e): e is Extract<GameEvent, { type: 'final_reveal' }> => e.type === 'final_reveal');
+  const mine = reveal?.choices.find((c) => c.seat === ctx.seat)?.choice;
+  if (!reveal || !mine) return 'calm';
+  if (reveal.outcome === 'both_split') return 'excited';
+  if (reveal.outcome === 'both_steal') return 'sad';
+  return mine === 'steal' ? 'confident' : 'angry';
+}
+
 function reactionLine(ctx: AgentContext): string {
   const reveal = ctx.events.findLast((e): e is Extract<GameEvent, { type: 'final_reveal' }> => e.type === 'final_reveal');
   const mine = reveal?.choices.find((c) => c.seat === ctx.seat)?.choice;

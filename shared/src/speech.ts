@@ -23,3 +23,60 @@ export function speakable(text: string): string {
       .trim()
   );
 }
+
+/**
+ * How a line is said. AI contestants give one with everything they say out loud,
+ * and the voices change speed, pitch and loudness to match.
+ */
+export const MOODS = ['calm', 'confident', 'cheerful', 'excited', 'nervous', 'annoyed', 'angry', 'sad', 'shocked'] as const;
+export type Mood = (typeof MOODS)[number];
+
+/** Words models use for the same thing, mapped onto the moods above. */
+const MOOD_WORDS: Record<string, Mood> = {
+  neutral: 'calm',
+  relaxed: 'calm',
+  measured: 'calm',
+  sincere: 'calm',
+  assured: 'confident',
+  smug: 'confident',
+  determined: 'confident',
+  defiant: 'confident',
+  happy: 'cheerful',
+  friendly: 'cheerful',
+  warm: 'cheerful',
+  playful: 'cheerful',
+  pleased: 'cheerful',
+  relieved: 'cheerful',
+  thrilled: 'excited',
+  elated: 'excited',
+  delighted: 'excited',
+  triumphant: 'excited',
+  anxious: 'nervous',
+  worried: 'nervous',
+  uneasy: 'nervous',
+  defensive: 'nervous',
+  pleading: 'nervous',
+  frustrated: 'annoyed',
+  irritated: 'annoyed',
+  suspicious: 'annoyed',
+  bitter: 'annoyed',
+  indignant: 'annoyed',
+  furious: 'angry',
+  outraged: 'angry',
+  betrayed: 'angry',
+  disappointed: 'sad',
+  upset: 'sad',
+  hurt: 'sad',
+  dejected: 'sad',
+  resigned: 'sad',
+  surprised: 'shocked',
+  stunned: 'shocked',
+  astonished: 'shocked',
+};
+
+/** A mood from a model's reply ("Annoyed", "frustrated"), or undefined if it gave none we know. */
+export function parseMood(value: unknown): Mood | undefined {
+  if (typeof value !== 'string') return undefined;
+  const word = value.trim().toLowerCase();
+  return (MOODS as readonly string[]).includes(word) ? (word as Mood) : MOOD_WORDS[word];
+}

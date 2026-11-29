@@ -51,7 +51,7 @@ function load(): Promise<KokoroTTS | null> {
   return loading;
 }
 
-async function speak(id: number, text: string, voice: string): Promise<void> {
+async function speak(id: number, text: string, voice: string, speed: number): Promise<void> {
   const tts = await load();
   if (!tts) return post({ type: 'done', id, error: 'Natural voices are not available.' });
   try {
@@ -61,7 +61,7 @@ async function speak(id: number, text: string, voice: string): Promise<void> {
     const sentences = new TextSplitterStream();
     sentences.push(text);
     sentences.close();
-    for await (const { audio } of tts.stream(sentences, { voice: voice as KokoroVoice })) {
+    for await (const { audio } of tts.stream(sentences, { voice: voice as KokoroVoice, speed })) {
       if (cancelled.has(id)) break;
       // A copy to hand over: the model's own buffers must stay usable for the next sentence.
       const samples = new Float32Array(audio.audio as Float32Array);
@@ -80,5 +80,5 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
   if (msg.type === 'load') void load();
   else if (msg.type === 'cancel') cancelled.add(msg.id);
   // One line at a time, in order.
-  else if (msg.type === 'speak') queue = queue.then(() => (cancelled.has(msg.id) ? post({ type: 'done', id: msg.id }) : speak(msg.id, msg.text, msg.voice)));
+  else if (msg.type === 'speak') queue = queue.then(() => (cancelled.has(msg.id) ? post({ type: 'done', id: msg.id }) : speak(msg.id, msg.text, msg.voice, msg.speed)));
 };
