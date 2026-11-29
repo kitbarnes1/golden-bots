@@ -18,6 +18,7 @@ import { buildView, STAGE_LABELS } from '../lib/gameState';
 import { useGame } from '../lib/useGame';
 import { modelOf } from '../lib/players';
 import { useTitle } from '../lib/useTitle';
+import { useTurnAlert } from '../lib/useTurnAlert';
 import { lineFor, sayingOf } from '../lib/voice/lines';
 import { speaker, VOICE_MODES, type VoiceMode } from '../lib/voice/speaker';
 
@@ -228,6 +229,80 @@ export function GamePage() {
     return null;
   }, [voicesOn, voiceStatus.speaking, game.status, cursor, shown]);
 
+  // Switch away while it's your move and the tab title flashes "Your turn" (the game waits for you).
+  const myTurn =
+    game.status === 'running' && cursor === null && view.awaiting && view.awaiting.seat === detail?.viewer.seat
+      ? view.awaiting.requestId
+      : null;
+  useTurnAlert(myTurn);
+
+  const startReplay = () => {
+    speaker.stop();
+    replayGate.current = null;
+    setCursor(1);
+    setPlaying(true);
+  };
+  // One step through a finished game: to the next (or back to the previous) event that shows anything.
+  const step = (dir: 1 | -1) => {
+    const shows = (i: number) => !SILENT.has(events[i]!.type) && (showThoughts || events[i]!.type !== 'thoughts');
+    setPlaying(false);
+    setCursor((c) => {
+      const at = c ?? events.length;
+      if (dir === 1) {
+        let n = at;
+        while (n < events.length && !shows(n)) n++;
+        return n + 1 >= events.length ? null : n + 1;
+      }
+      let n = at - 1;
+      while (n > 1 && !shows(n - 1)) n--;
+      return Math.max(1, n);
+    });
+  };
+  // Replays: Space plays and pauses, and the arrow keys step (not while typing or on another control).
+  useEffect(() => {
+    if (game.status === 'running' || !detail) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      const t = e.target;
+      if (t instanceof Element && t.closest('input, textarea, select, button, a, [contenteditable]')) return;
+      if (e.key === ' ') {
+        e.preventDefault();
+        if (cursor === null) startReplay();
+        else setPlaying((p) => !p);
+      } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        step(e.key === 'ArrowRight' ? 1 : -1);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [game.status, detail, cursor, events, showThoughts]);
+
+  // A link to a moment (?at=<event>) opens the replay there, paused.
+  const openedAt = useRef(false);
+  useEffect(() => {
+    if (openedAt.current || !detail || game.status === 'running' || events.length === 0) return;
+    openedAt.current = true;
+    const at = Number(new URLSearchParams(window.location.search).get('at'));
+    if (!Number.isFinite(at) || at <= 0) return;
+    const upTo = events.findIndex((e) => e.seq > at);
+    if (upTo !== -1) setCursor(Math.max(1, upTo));
+  }, [detail, game.status, events]);
+  const [copied, setCopied] = useState(false);
+  const copyMoment = async () => {
+    const last = shown.at(-1);
+    if (!last) return;
+    const url = `${window.location.origin}${window.location.pathname}?at=${last.seq}`;
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      window.prompt('Copy this link:', url);
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
   const [feedBox, setFeedBox] = useState<HTMLElement | null>(null);
   useFillScreen(feedBox);
 
@@ -333,8 +408,14 @@ export function GamePage() {
             <span className="replay">
               {replaying ? (
                 <>
-                  <button className="btn btn--small" onClick={() => setPlaying((p) => !p)}>
+                  <button className="btn btn--small" title="Space to play or pause, ← and → to step" onClick={() => setPlaying((p) => !p)}>
                     {playing ? 'Pause' : 'Play'}
+                  </button>
+                  <button className="btn btn--small btn--ghost" title="Step back (←)" aria-label="Step back" onClick={() => step(-1)}>
+                    ←
+                  </button>
+                  <button className="btn btn--small btn--ghost" title="Step forward (→)" aria-label="Step forward" onClick={() => step(1)}>
+                    →
                   </button>
                   <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))} aria-label="Replay speed">
                     {[0.5, 1, 2, 4].map((s) => (
@@ -352,17 +433,12 @@ export function GamePage() {
                   >
                     Skip to end
                   </button>
+                  <button className="btn btn--small btn--ghost" title="A link that opens this replay at this moment" onClick={() => void copyMoment()}>
+                    {copied ? 'Link copied' : 'Link to here'}
+                  </button>
                 </>
               ) : (
-                <button
-                  className="btn btn--small"
-                  onClick={() => {
-                    speaker.stop();
-                    replayGate.current = null;
-                    setCursor(1);
-                    setPlaying(true);
-                  }}
-                >
+                <button className="btn btn--small" title="Space to start" onClick={startReplay}>
                   ▶ Replay
                 </button>
               )}

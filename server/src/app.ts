@@ -141,7 +141,13 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   app.post('/api/logout', async (req, reply) => reply.header('set-cookie', auth.logoutCookie(req)).send({ ok: true }));
 
-  app.get('/api/models', async () => catalog.list());
+  // Each model's average time per move from games played here, worked out at most every ten minutes.
+  let moveTimes: { at: number; seconds: Map<string, number> } | null = null;
+  app.get('/api/models', async () => {
+    if (!moveTimes || Date.now() - moveTimes.at > 10 * 60_000) moveTimes = { at: Date.now(), seconds: db.moveSeconds() };
+    const seconds = moveTimes.seconds;
+    return (await catalog.list()).map((m) => (seconds.has(m.id) ? { ...m, moveSeconds: seconds.get(m.id)! } : m));
+  });
 
   // Admin only: checking models spends requests from the daily free-model allowance.
   app.get('/api/models/free', async (req) => {

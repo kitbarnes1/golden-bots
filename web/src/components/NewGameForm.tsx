@@ -20,14 +20,19 @@ interface SeatDraft {
   name: string;
 }
 
+/** Slower than this a move, on average, and the Play page says so. */
+const SLOW_MOVE_S = 20;
+
 function describe(m: ModelOption | undefined, perGame: number | null): string {
   if (!m) return '';
-  if (m.free) return 'Free (rate-limited)';
+  // A model that thinks at length makes for a long game, and a long wait between lines.
+  const slow = m.moveSeconds !== undefined && m.moveSeconds >= SLOW_MOVE_S ? ` · slow: about ${Math.round(m.moveSeconds)} s a move` : '';
+  if (m.free) return `Free (rate-limited)${slow}`;
   if (m.promptPrice !== undefined && m.completionPrice !== undefined) {
     const price = `$${m.promptPrice.toFixed(2)} in / $${m.completionPrice.toFixed(2)} out per 1M tokens`;
-    return perGame === null ? price : `about ${formatUsd(perGame)} a game · ${price}`;
+    return (perGame === null ? price : `about ${formatUsd(perGame)} a game · ${price}`) + slow;
   }
-  return '';
+  return slow.slice(3);
 }
 
 /** The likely cost of the whole table, from each AI seat's model price and real games' token use. */

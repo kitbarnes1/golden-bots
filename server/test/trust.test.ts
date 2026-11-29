@@ -260,3 +260,29 @@ describe('moods in the leaderboard', () => {
     }
   });
 });
+
+describe('time per move', () => {
+  it("averages each model's time per move, once there are enough moves to go on", () => {
+    const db = new Db(':memory:');
+    try {
+      const move = (seat: number, ms: number): GameEventBody => ({
+        type: 'thoughts',
+        stage: 'r1',
+        seat,
+        action: 'chat',
+        thoughts: 'Hmm.',
+        usage: { promptTokens: 1, completionTokens: 1, costUsd: 0, latencyMs: ms },
+      });
+      playGame(db, [ai('slow/one'), ai('quick/two'), ai('c/three'), ai('d/four')], [
+        ...[50_000, 60_000, 70_000, 55_000, 65_000].map((ms) => move(0, ms)),
+        ...[2_000, 3_000].map((ms) => move(1, ms)),
+      ]);
+      const seconds = db.moveSeconds();
+      expect(seconds.get('slow/one')).toBe(60);
+      // Only two moves: not enough to say.
+      expect(seconds.has('quick/two')).toBe(false);
+    } finally {
+      db.close();
+    }
+  });
+});
