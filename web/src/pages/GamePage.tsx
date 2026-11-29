@@ -20,7 +20,7 @@ import { modelOf } from '../lib/players';
 import { useTitle } from '../lib/useTitle';
 import { useTurnAlert } from '../lib/useTurnAlert';
 import { lineFor, sayingOf } from '../lib/voice/lines';
-import { speaker, VOICE_MODES, type VoiceMode } from '../lib/voice/speaker';
+import { gpuAvailable, isNatural, speaker, VOICE_MODES, type VoiceMode } from '../lib/voice/speaker';
 
 /** Events that don't change anything on screen, so replays skip straight past them. */
 const SILENT = new Set<GameEvent['type']>(['awaiting_input', 'input_received', 'vote_cast', 'trust', 'chat_pass', 'paused', 'resumed']);
@@ -62,6 +62,11 @@ export function GamePage() {
   const [voiceMode, setVoiceMode] = useState<VoiceMode>(() => prefs.choice('voices', VOICE_MODES, 'off'));
   const voiceStatus = useSyncExternalStore(speaker.subscribe, speaker.getStatus);
   const voicesOn = voiceMode !== 'off';
+  // The graphics-card option is only offered where the browser can use it (or it's already chosen).
+  const [hasGpu, setHasGpu] = useState(false);
+  useEffect(() => {
+    void gpuAvailable().then(setHasGpu);
+  }, []);
   // Watching live with voices on: lines still waiting to be heard, held back (with everything after them)
   // so each one appears as it's spoken. Players see everything straight away: they have to answer in time.
   const [heldBack, setHeldBack] = useState<number[]>([]);
@@ -173,7 +178,7 @@ export function GamePage() {
       }
       const e = events[next];
       // While the natural voices download, the replay carries on as text rather than wait.
-      const downloading = voiceMode === 'natural' && speaker.getStatus().natural === 'loading';
+      const downloading = isNatural(voiceMode) && speaker.getStatus().natural === 'loading';
       const line = voicesOn && !downloading ? lineFor(e, view.players, detail?.viewer.seat) : null;
       if (!line) {
         t = setTimeout(() => !cancelled && setCursor(next + 1), e ? replayDelay(e, speed) : 0);
@@ -401,6 +406,7 @@ export function GamePage() {
             >
               <option value="off">Off</option>
               <option value="natural">Natural</option>
+              {(hasGpu || voiceMode === 'gpu') && <option value="gpu">Natural, on the graphics card</option>}
               <option value="basic">Basic</option>
             </select>
           </label>
@@ -626,17 +632,24 @@ export function GamePage() {
 function VoiceNotice({ mode, status }: { mode: VoiceMode; status: ReturnType<typeof speaker.getStatus> }) {
   if (mode === 'off') return null;
   const mb = (n: number) => Math.round(n / 1_000_000);
-  if (mode === 'natural' && status.natural === 'loading') {
+  if (isNatural(mode) && status.natural === 'loading') {
     return (
       <p className="notice" role="status">
         {/* The small settings files report first; sizes mean something once the model's own size is known. */}
-        Downloading the natural voices{status.total >= 1_000_000 ? `: ${mb(status.loaded)} of ${mb(status.total)} MB` : '…'}. This happens once:
-        after that they load from your browser.
+        Downloading the natural voices{mode === 'gpu' ? ' for your graphics card' : ''}
+        {status.total >= 1_000_000 ? `: ${mb(status.loaded)} of ${mb(status.total)} MB` : '…'}. This happens once: after that they load from your
+        browser.
       </p>
     );
   }
-  if (mode === 'natural' && status.natural === 'failed') {
-    return <p className="notice">Natural voices can't run on this device, so your browser's basic voices are reading instead.</p>;
+  if (isNatural(mode) && status.natural === 'failed') {
+    return (
+      <p className="notice">
+        {mode === 'gpu'
+          ? "Natural voices can't run on this graphics card, so your browser's basic voices are reading instead. Try Natural, which runs on the processor."
+          : "Natural voices can't run on this device, so your browser's basic voices are reading instead."}
+      </p>
+    );
   }
   if (status.needsTap) return <p className="notice">Tap or click anywhere on the page to let the voices speak.</p>;
   return null;

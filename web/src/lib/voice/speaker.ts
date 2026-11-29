@@ -3,8 +3,21 @@ import { inMood, prosodyOf, rateFor } from './prosody';
 import type { FromWorker, ToWorker } from './protocol';
 
 /** Off, Kokoro's natural voices (run in this browser), or the browser's own basic ones. */
-export type VoiceMode = 'off' | 'natural' | 'basic';
-export const VOICE_MODES: readonly VoiceMode[] = ['off', 'natural', 'basic'];
+export type VoiceMode = 'off' | 'natural' | 'gpu' | 'basic';
+export const VOICE_MODES: readonly VoiceMode[] = ['off', 'natural', 'gpu', 'basic'];
+/** Natural voices, run on the CPU ('natural') or the graphics card ('gpu'). */
+export const isNatural = (mode: VoiceMode): boolean => mode === 'natural' || mode === 'gpu';
+const deviceFor = (mode: VoiceMode) => (mode === 'gpu' ? 'webgpu' : 'wasm');
+
+/** Can this browser run the natural voices on the graphics card (WebGPU)? */
+export async function gpuAvailable(): Promise<boolean> {
+  try {
+    const gpu = (navigator as Navigator & { gpu?: { requestAdapter(): Promise<unknown> } }).gpu;
+    return !!(gpu && (await gpu.requestAdapter()));
+  } catch {
+    return false;
+  }
+}
 
 export interface Line {
   text: string;
@@ -112,6 +125,9 @@ class Speaker {
   private readonly playing = new Set<() => void>();
   private held = 0;
   private worker: Worker | null = null;
+  /** Where the worker runs the model, and the devices it couldn't run on here. */
+  private workerDevice: 'wasm' | 'webgpu' | null = null;
+  private readonly failed = new Set<'wasm' | 'webgpu'>();
   private ctx: AudioContext | null = null;
   /** Where on the audio clock the next sentence starts, so lines follow on without overlapping. */
   private playhead = 0;
@@ -146,14 +162,19 @@ class Speaker {
     if (mode === this.status.mode) return;
     this.stop();
     this.set({ mode });
-    if (mode === 'natural') this.loadNatural();
+    if (isNatural(mode)) {
+      // The CPU and the graphics card each have their own worker and model.
+      if (this.worker && this.workerDevice !== deviceFor(mode)) this.closeWorker();
+      this.set({ natural: this.failed.has(deviceFor(mode)) ? 'failed' : this.status.natural });
+      this.loadNatural();
+    }
     if (mode !== 'off') this.watchForTap();
   }
 
   /** Call from a click or key press: browsers only start sound after one. */
   unlock(): void {
     if (this.status.mode === 'off') return;
-    if (this.status.mode === 'natural') this.ctx ??= new AudioContext();
+    if (isNatural(this.status.mode)) this.ctx ??= new AudioContext();
     if (this.ctx?.state === 'suspended' && this.held === 0) void this.ctx.resume();
     this.set({ needsTap: false });
   }
@@ -195,10 +216,10 @@ class Speaker {
   /** Start making a line that's coming up (in a replay), so it can play the moment it's due. */
   prefetch(line: Line): void {
     const text = speakable(line.text);
-    if (this.status.mode !== 'natural' || this.status.natural === 'failed' || !text) return;
+    if (!isNatural(this.status.mode) || this.status.natural === 'failed' || !text) return;
     // After the line being said now: pump() is waiting on this same promise, and goes first.
     void this.naturalReady().then((ok) => {
-      if (!ok || this.status.mode !== 'natural') return;
+      if (!ok || !isNatural(this.status.mode)) return;
       const waiting = [...this.renders.values()].filter((r) => !r.onChange);
       if (waiting.length >= MAX_PREFETCHED) this.drop(waiting[0]!);
       this.render({ ...line, text });
@@ -263,7 +284,7 @@ class Speaker {
       job.done();
     };
     void (async () => {
-      const natural = this.status.mode === 'natural' && (await this.naturalReady());
+      const natural = isNatural(this.status.mode) && (await this.naturalReady());
       // A live line can go stale while the natural voices download.
       if (stopped || this.status.mode === 'off' || isStale(job, Date.now())) {
         job.done();
@@ -285,18 +306,39 @@ class Speaker {
   // ------------------------------------------------------------ natural
 
   private loadNatural(): void {
-    if (this.worker || this.status.natural === 'failed') return;
-    this.set({ natural: 'loading' });
-    this.worker = new Worker(new URL('./tts.worker.ts', import.meta.url), { type: 'module' });
-    this.worker.onmessage = (e: MessageEvent<FromWorker>) => this.fromWorker(e.data);
-    this.worker.onerror = () => this.fromWorker({ type: 'failed', message: 'The voice worker could not start.' });
-    this.toWorker({ type: 'load' });
+    const device = deviceFor(this.status.mode);
+    if (this.worker || this.failed.has(device)) return;
+    this.set({ natural: 'loading', loaded: 0, total: 0 });
+    // Two builds of the same worker, each on the runtime for its device (see vite.config.ts).
+    const worker =
+      device === 'webgpu'
+        ? new Worker(new URL('./tts-gpu.worker.ts', import.meta.url), { type: 'module' })
+        : new Worker(new URL('./tts.worker.ts', import.meta.url), { type: 'module' });
+    this.worker = worker;
+    this.workerDevice = device;
+    // Messages from a worker that's since been closed (the device changed) are ignored.
+    worker.onmessage = (e: MessageEvent<FromWorker>) => worker === this.worker && this.fromWorker(e.data);
+    worker.onerror = () => worker === this.worker && this.fromWorker({ type: 'failed', message: 'The voice worker could not start.' });
+    this.toWorker({ type: 'load', device });
+  }
+
+  /** Done with this device's worker: anything waiting for it carries on without natural voices. */
+  private closeWorker(): void {
+    this.worker?.terminate();
+    this.worker = null;
+    this.workerDevice = null;
+    this.renders.clear();
+    this.byId.clear();
+    for (const w of this.readyWaiters) w(false);
+    this.readyWaiters = [];
+    this.set({ natural: 'idle' });
   }
 
   private fromWorker(msg: FromWorker): void {
     if (msg.type === 'progress') this.set({ loaded: msg.loaded, total: msg.total });
     else if (msg.type === 'ready' || msg.type === 'failed') {
       this.set({ natural: msg.type === 'ready' ? 'ready' : 'failed' });
+      if (msg.type === 'failed' && this.workerDevice) this.failed.add(this.workerDevice);
       if (msg.type === 'failed') console.warn('Natural voices are not available here:', msg.message);
       for (const w of this.readyWaiters) w(msg.type === 'ready');
       this.readyWaiters = [];

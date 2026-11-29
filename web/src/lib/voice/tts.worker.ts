@@ -1,6 +1,10 @@
 /// <reference lib="webworker" />
-// Natural voices: the open Kokoro model, run on this device's CPU (WebAssembly) by kokoro-js.
-// The model is about 90 MB, downloaded from Hugging Face the first time and cached by the browser after that.
+// Natural voices: the open Kokoro model, run by kokoro-js on this device's CPU (WebAssembly, the
+// q8 model of about 90 MB) or its graphics card (WebGPU, the fp32 model of about 330 MB). The model
+// downloads from Hugging Face the first time and is cached by the browser after that.
+//
+// This file is built twice (see vite.config.ts): as is, on the WebAssembly-only runtime, for the
+// CPU (quicker there); and as tts-gpu.worker.ts, on the WebGPU runtime, for the graphics card.
 import { env, KokoroTTS, TextSplitterStream } from 'kokoro-js';
 import ortMjs from 'ort-mjs-url?url';
 import ortWasm from 'ort-wasm-url?url';
@@ -13,6 +17,7 @@ const MODEL = 'onnx-community/Kokoro-82M-v1.0-ONNX';
 type KokoroVoice = NonNullable<NonNullable<Parameters<KokoroTTS['stream']>[1]>['voice']>;
 
 // The runtime's WebAssembly, and the script that loads it, come from this site, not a CDN.
+// (In the graphics card's build, these are the WebGPU runtime's.)
 env.wasmPaths = { mjs: new URL(ortMjs, self.location.href).href, wasm: new URL(ortWasm, self.location.href).href };
 
 let loading: Promise<KokoroTTS | null> | null = null;
@@ -21,14 +26,16 @@ let queue: Promise<void> = Promise.resolve();
 
 const post = (msg: FromWorker, transfer: Transferable[] = []) => self.postMessage(msg, transfer);
 
-function load(): Promise<KokoroTTS | null> {
+function load(device: 'wasm' | 'webgpu'): Promise<KokoroTTS | null> {
   loading ??= (async () => {
     // Each file reports its own progress; add them up for one bar.
     const files = new Map<string, { loaded: number; total: number }>();
     try {
       const tts = await KokoroTTS.from_pretrained(MODEL, {
-        dtype: 'q8',
-        device: 'wasm',
+        // On the graphics card the full-precision model is the one to use (quantised ones can sound
+        // wrong there); on the CPU the quantised one is a quarter of the size and quick enough.
+        dtype: device === 'webgpu' ? 'fp32' : 'q8',
+        device,
         progress_callback: (p) => {
           if (p.status !== 'progress' || !('file' in p)) return;
           files.set(p.file, { loaded: p.loaded, total: p.total });
@@ -52,7 +59,8 @@ function load(): Promise<KokoroTTS | null> {
 }
 
 async function speak(id: number, text: string, voice: string, speed: number): Promise<void> {
-  const tts = await load();
+  // The page asks to load first, naming the device; a line can only follow that.
+  const tts = await (loading ?? Promise.resolve(null));
   if (!tts) return post({ type: 'done', id, error: 'Natural voices are not available.' });
   try {
     // A sentence at a time, so the first one plays while the rest are still being made. Given a plain
@@ -77,7 +85,7 @@ async function speak(id: number, text: string, voice: string, speed: number): Pr
 
 self.onmessage = (e: MessageEvent<ToWorker>) => {
   const msg = e.data;
-  if (msg.type === 'load') void load();
+  if (msg.type === 'load') void load(msg.device);
   else if (msg.type === 'cancel') cancelled.add(msg.id);
   // One line at a time, in order.
   else if (msg.type === 'speak') queue = queue.then(() => (cancelled.has(msg.id) ? post({ type: 'done', id: msg.id }) : speak(msg.id, msg.text, msg.voice, msg.speed)));

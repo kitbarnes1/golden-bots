@@ -1,7 +1,8 @@
 /** Messages between the page and the voice worker. */
 
 export type ToWorker =
-  | { type: 'load' }
+  /** wasm runs the model on the CPU (the small q8 model); webgpu on the graphics card (the full fp32 one). */
+  | { type: 'load'; device: 'wasm' | 'webgpu' }
   /** speed: 1 is the voice's own pace. */
   | { type: 'speak'; id: number; text: string; voice: string; speed: number }
   | { type: 'cancel'; id: number };
