@@ -3069,3 +3069,12 @@ textarea {
 .words__sound {
   white-space: nowrap;
 }
+
+/* A notice with a button at its end (Catch up). */
+.notice--row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
