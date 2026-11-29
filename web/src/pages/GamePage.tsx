@@ -487,7 +487,8 @@ function VoiceNotice({ mode, status }: { mode: VoiceMode; status: ReturnType<typ
   if (mode === 'natural' && status.natural === 'loading') {
     return (
       <p className="notice" role="status">
-        Downloading the natural voices{status.total > 0 ? `: ${mb(status.loaded)} of ${mb(status.total)} MB` : '…'}. This happens once:
+        {/* The small settings files report first; sizes mean something once the model's own size is known. */}
+        Downloading the natural voices{status.total >= 1_000_000 ? `: ${mb(status.loaded)} of ${mb(status.total)} MB` : '…'}. This happens once:
         after that they load from your browser.
       </p>
     );
