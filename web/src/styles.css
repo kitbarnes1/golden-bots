@@ -582,7 +582,8 @@ textarea {
 }
 .seat {
   display: grid;
-  grid-template-columns: 28px 150px minmax(0, 1fr);
+  /* Wide enough for "Mock bot (free)" and the dropdown arrow. */
+  grid-template-columns: 28px 172px minmax(0, 1fr);
   gap: 10px;
   align-items: start;
 }

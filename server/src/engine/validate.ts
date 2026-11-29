@@ -67,8 +67,8 @@ export function validateResponse(request: ActionRequest, raw: unknown): Validati
       return { ok: true, value: { kind: 'claim', claim, say, ...moodOf(say, r.mood) } };
     }
     case 'speak': {
+      // Saying nothing (to a plea or after the final) is a choice, not a fumble: nothing goes in the feed.
       const say = cleanSay(r.say);
-      if (!say) return fail('say must be a non-empty string.');
       return { ok: true, value: { kind: 'speak', say, ...moodOf(say, r.mood) } };
     }
     case 'chat': {
