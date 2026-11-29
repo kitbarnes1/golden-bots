@@ -96,6 +96,26 @@ describe('OpenRouterClient', () => {
     expect(bodies.map((b) => b.reasoning)).toEqual([{ enabled: false }, { effort: 'minimal' }]);
   });
 
+  it('gives a model that thinks past its budget more room, and keeps giving it', async () => {
+    const budgets: unknown[] = [];
+    handler = ({ body }) => {
+      budgets.push(body.max_tokens);
+      // All thinking, no answer, until there's room for both.
+      return (body.max_tokens as number) < 10_000
+        ? { json: { choices: [{ message: { role: 'assistant', content: '', reasoning: 'hmm '.repeat(50) }, finish_reason: 'length' }], usage: { prompt_tokens: 100, completion_tokens: 4096, cost: 0.01 } } }
+        : { json: { choices: [{ message: { role: 'assistant', content: '{"say":"hi"}' }, finish_reason: 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 5000, cost: 0.012 } } };
+    };
+    const c = client({ maxRetries: 0 });
+    const res = await c.chat({ model: 'slow/thinker', messages: [], maxTokens: 4096 });
+    expect(res.content).toBe('{"say":"hi"}');
+    // Both calls are paid for.
+    expect(res.usage).toMatchObject({ promptTokens: 200, completionTokens: 9096 });
+    expect(res.usage.costUsd).toBeCloseTo(0.022);
+    await c.chat({ model: 'slow/thinker', messages: [], maxTokens: 4096 });
+    await c.chat({ model: 'quick/one', messages: [], maxTokens: 4096 }).catch(() => {});
+    expect(budgets).toEqual([4096, 16_384, 16_384, 4096, 16_384]);
+  });
+
   it("says what the provider said when it returns an error", async () => {
     handler = () => ({
       status: 400,

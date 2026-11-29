@@ -58,6 +58,8 @@ const RETRYABLE = new Set([408, 409, 425, 429, 500, 502, 503, 504]);
  * passes on (seen with 400 and 404): a hiccup or outage, not a bad request.
  */
 const PROVIDER_HICCUP = /provider returned error/i;
+/** Room for a model that thinks at length before it answers. */
+const ROOMY_TOKENS = 16_384;
 /**
  * The model can't switch its reasoning off. Providers word it differently: OpenRouter's own
  * "Reasoning is mandatory", or Mistral's "reasoning_effort none is not supported for this model".
@@ -77,6 +79,8 @@ interface RawMessage {
 export class OpenRouterClient {
   /** Models that refused to switch reasoning off; they get the lowest effort instead. */
   private readonly mustReason = new Set<string>();
+  /** Models that used up their whole budget thinking and had nothing left to answer with: they get more room. */
+  private readonly needsRoom = new Set<string>();
   /** Models OpenRouter refused (403) or doesn't know (404), so they can be left out of lineups. */
   readonly unavailable = new Set<string>();
   /** Models whose provider kept failing just now: model -> time it may be offered again. */
@@ -102,9 +106,11 @@ export class OpenRouterClient {
     const body: Record<string, unknown> = {
       model: req.model,
       messages: req.messages,
-      max_tokens: req.maxTokens ?? 4096,
+      max_tokens: this.budget(req),
       usage: { include: true },
     };
+    // Spent on replies that ran out of room before answering, added to the one that's returned.
+    const spent = { promptTokens: 0, completionTokens: 0, costUsd: 0 };
     if (req.reasoningEffort === 'none') {
       // Off where possible: left to themselves, some models think for a minute or
       // more per move. Others can't switch it off and get the lowest effort.
@@ -168,7 +174,7 @@ export class OpenRouterClient {
 
       let json: {
         error?: { message?: string; code?: number };
-        choices?: { message?: RawMessage }[];
+        choices?: { message?: RawMessage; finish_reason?: string }[];
         usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number };
       };
       try {
@@ -194,17 +200,32 @@ export class OpenRouterClient {
       }
 
       const { content, reasoning } = splitReasoning(json.choices?.[0]?.message ?? {});
+      const usage = {
+        promptTokens: spent.promptTokens + (json.usage?.prompt_tokens ?? 0),
+        completionTokens: spent.completionTokens + (json.usage?.completion_tokens ?? 0),
+        costUsd: spent.costUsd + (json.usage?.cost ?? 0),
+      };
+      // Thought until the budget ran out and never got to the answer (Mistral Large 4 can think for
+      // 5,000 tokens a move): ask again with room to spare, and give this model that room from now on.
+      const ranOut = !content.trim() && json.choices?.[0]?.finish_reason === 'length';
+      if (ranOut && (body.max_tokens as number) < ROOMY_TOKENS) {
+        this.needsRoom.add(req.model);
+        body.max_tokens = this.budget(req);
+        Object.assign(spent, usage);
+        continue;
+      }
       return {
         content,
         ...(reasoning ? { reasoning } : {}),
-        usage: {
-          promptTokens: json.usage?.prompt_tokens ?? 0,
-          completionTokens: json.usage?.completion_tokens ?? 0,
-          costUsd: json.usage?.cost ?? 0,
-          latencyMs: Date.now() - started,
-        },
+        usage: { ...usage, latencyMs: Date.now() - started },
       };
     }
+  }
+
+  /** The most tokens a reply may use: as asked, or more for a model that's shown it needs more to think. */
+  private budget(req: ChatRequest): number {
+    const asked = req.maxTokens ?? 4096;
+    return this.needsRoom.has(req.model) ? Math.max(asked, ROOMY_TOKENS) : asked;
   }
 
   async listModels(): Promise<CatalogModel[]> {
