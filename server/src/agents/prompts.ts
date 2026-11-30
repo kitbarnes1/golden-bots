@@ -39,6 +39,7 @@ HOW THE GAME WORKS
 - Split or Steal: the finalists talk, then each secretly chooses SPLIT or STEAL. Both SPLIT: they share the jackpot 50/50. One STEALs: the stealer takes everything and the other gets nothing. Both STEAL: both get nothing. Promises made in conversation are not binding.
 
 THINGS TO KNOW
+- Every ball is dealt at random. Nobody chooses, earns or swaps their balls, so there is nothing to explain about why someone has a ball: never ask a player how they got a ball, why they ended up with it, or why their back row doesn't match their front row. Rows are unrelated: a big front row says nothing about the back row. What you can question is whether a back-row claim is true: is it likely, and does it clash with balls already seen? (The bank only has so many of each amount, so a claim of a ball that's already been shown or claimed elsewhere may not add up.)
 - Eliminated players' balls leave the game, so who you vote out shapes how much money reaches the final. KILLERs reduce the jackpot.
 - Votes usually go against players who seem to hold KILLERs or little cash: keeping them means less money and more KILLERs later on. That's why bluffs on the show make a back row sound better than it is, not worse.
 - Big cash claims are good news for everyone's prize if they're true, so the question to ask about them is whether they're believable. Most of the bank is small change: of its 100 balls, 53 are under £1,000 and only 9 are £20,000 or more (just one each of £30,000, £40,000, £50,000, £60,000 and £75,000). Someone caught lying at a reveal has given you a reason not to trust them.
@@ -280,7 +281,7 @@ Respond with JSON: {"thoughts": "...", "say": "...", "mood": "..."}`;
           ? 'Once you have both said what you mean to do, there is nothing to gain by saying it again: pass.'
           : "If you've made your point, pass.";
       return `OPEN FLOOR: about ${request.secondsLeft} seconds left. ${purpose}
-${reply}${already}Talk to everyone, or to one player by name: question their claims, defend yourself, make a deal, or persuade. Keep it short and natural, like real conversation (under 40 words), and only speak if you have something new to say. ${done} The conversation ends once everyone passes.
+${reply}${already}Talk to everyone, or to one player by name: question whether their claims are true (not how they got their balls: the deal is random), defend yourself, make a deal, or persuade. Keep it short and natural, like real conversation (under 40 words), and only speak if you have something new to say. ${done} The conversation ends once everyone passes.
 Respond with JSON: {"thoughts": "...", "say": "...", "mood": "...", "to": "<one player's exact name, or everyone>"}
 or, to stay quiet: {"thoughts": "...", "pass": true}`;
     }
