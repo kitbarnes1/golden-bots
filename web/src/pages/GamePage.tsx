@@ -26,6 +26,8 @@ import { gpuAvailable, isNatural, speaker, VOICE_MODES, type VoiceMode } from '.
 const SILENT = new Set<GameEvent['type']>(['awaiting_input', 'input_received', 'vote_cast', 'trust', 'chat_pass', 'paused', 'resumed']);
 /** Watching live with voices on, a line waits at most this long to be heard before it's shown anyway. */
 const MAX_HOLD_MS = 180_000;
+/** Playing at your own pace, a line waits at most this long: the game is waiting for you, but a vote or claim may be too. */
+const MAX_HOLD_PLAYING_MS = 20_000;
 /** A game opened this soon after it began is voiced from its first line. */
 const JUST_STARTED_MS = 30_000;
 /** Watching with voices, further behind the live game than this and a Catch up button appears. */
@@ -72,7 +74,7 @@ export function GamePage() {
     void gpuAvailable().then(setHasGpu);
   }, []);
   // Watching live with voices on: lines still waiting to be heard, held back (with everything after them)
-  // so each one appears as it's spoken. Players see everything straight away: they have to answer in time.
+  // so each one appears as it's spoken. Players too when playing at their own pace (the game waits for them).
   const [heldBack, setHeldBack] = useState<number[]>([]);
 
   const shown = useMemo(() => {
@@ -143,7 +145,10 @@ export function GamePage() {
       // Watching, everything waits for the voices, from the start: while they load, and while the
       // browser won't play sound until the page is tapped (the notice says so). Being a little behind
       // the live game matters less than hearing and seeing it together; Catch up skips ahead.
-      const holdBack = detail?.viewer.seat === undefined;
+      // Playing at your own pace, the game waits for you after every line, so it can wait for the
+      // voice too. Playing against the clock, text comes straight away so there's time to answer.
+      const isPlayer = detail?.viewer.seat !== undefined;
+      const holdBack = !isPlayer || detail?.options.readAtMyPace === true;
       for (const e of events) {
         if (e.seq <= liveSpoken.current) continue;
         const line = lineFor(e, view.players, detail?.viewer.seat);
@@ -157,7 +162,7 @@ export function GamePage() {
         const letGo = () => setHeldBack((held) => (held.includes(seq) ? held.filter((s) => s !== seq) : held));
         setHeldBack((held) => [...held, seq]);
         // Only a voice that's stuck lets a line through unheard.
-        const guard = setTimeout(letGo, MAX_HOLD_MS);
+        const guard = setTimeout(letGo, isPlayer ? MAX_HOLD_PLAYING_MS : MAX_HOLD_MS);
         // Not \`live\`: watching, nothing is skipped to catch up (Catch up does that, when asked).
         void speaker.say(line, { onStart: letGo }).then(() => {
           clearTimeout(guard);
