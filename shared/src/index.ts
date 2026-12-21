@@ -9,3 +9,4 @@ export * from './dataset.js';
 export * from './promises.js';
 export * from './cast.js';
 export * from './speech.js';
+export * from './chapters.js';
