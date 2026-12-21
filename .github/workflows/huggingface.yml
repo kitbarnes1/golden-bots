@@ -28,6 +28,9 @@ jobs:
 
   sync:
     if: vars.HF_DATASET_ID != '' && vars.HF_SPACE_ID != ''
+    # The token lives in this environment, which only main can use: a workflow pushed
+    # to any other branch can't read it.
+    environment: huggingface
     runs-on: ubuntu-latest
     steps:
       - name: Check the token is there

@@ -1,8 +1,9 @@
 # syntax=docker/dockerfile:1
-ARG NODE_IMAGE=node:22-bookworm-slim
+# Base image pinned to an exact digest, so a changed upstream image can't slip in.
+# Dependabot proposes updates (security patches included) as pull requests.
 
 # Build on the native platform: the output is plain JS, so it works on any CPU.
-FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS build
+FROM --platform=$BUILDPLATFORM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY shared/package.json shared/
@@ -15,7 +16,7 @@ COPY . .
 RUN npm run build
 
 # Runtime: Node + two bundles. No node_modules needed (SQLite is built into Node).
-FROM ${NODE_IMAGE}
+FROM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=3000 \
