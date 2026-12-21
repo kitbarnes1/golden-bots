@@ -14,7 +14,14 @@ const SITE_LOCK_MS = 30 * 60_000;
 
 export type LoginResult =
   | { ok: true; cookie: string }
-  | { ok: false; status: 401 | 429; error: string; retryAfterSec?: number };
+  | {
+      ok: false;
+      status: 401 | 429;
+      error: string;
+      retryAfterSec?: number;
+      /** What this guess set off, if anything: this address's lockout, or the pause for everyone. */
+      started?: 'ip-lock' | 'site-lock';
+    };
 
 /**
  * Admin login. A correct password earns a signed, expiring session cookie, so the
@@ -66,9 +73,11 @@ export class AdminAuth {
 
     entry.count++;
     entry.lastFail = now;
+    let started: 'ip-lock' | 'site-lock' | undefined;
     if (entry.count >= IP_MAX_FAILS) {
       entry.count = 0;
       entry.lockedUntil = now + IP_LOCK_MS;
+      started = 'ip-lock';
     }
     if (this.fails.size > 5000) this.forgetOldFailures(now);
     this.fails.set(ip, entry);
@@ -77,8 +86,11 @@ export class AdminAuth {
     if (this.siteFails.length >= SITE_MAX_FAILS) {
       this.siteFails = [];
       this.siteLockedUntil = now + SITE_LOCK_MS;
+      started = 'site-lock';
     }
-    return entry.lockedUntil > now ? locked(entry.lockedUntil - now) : { ok: false, status: 401, error: 'Wrong password.' };
+    const result: LoginResult =
+      entry.lockedUntil > now ? locked(entry.lockedUntil - now) : { ok: false, status: 401, error: 'Wrong password.' };
+    return started && !result.ok ? { ...result, started } : result;
   }
 
   logoutCookie(req: FastifyRequest): string {

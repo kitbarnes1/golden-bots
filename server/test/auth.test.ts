@@ -58,6 +58,21 @@ describe('AdminAuth', () => {
     expect(auth.login(req('8.8.8.8'), 'hunter2').ok).toBe(true);
   });
 
+  it('says which guess set off a lockout, so it can be logged once', () => {
+    const auth = new AdminAuth('hunter2', () => 0);
+    const one = (ip: string) => auth.login(req(ip), 'wrong');
+    for (let i = 0; i < 4; i++) expect(one('6.6.6.6')).not.toHaveProperty('started');
+    expect(one('6.6.6.6')).toMatchObject({ status: 429, started: 'ip-lock' });
+    // Already locked: refused, but nothing new started.
+    expect(one('6.6.6.6')).not.toHaveProperty('started');
+    // The 30th wrong guess in the hour (5 so far, from the address above) pauses everyone.
+    for (let i = 0; i < 24; i++) expect(one(`10.0.0.${i}`)).not.toHaveProperty('started');
+    // (That guess is told it's wrong; the pause applies from the next one.)
+    expect(one('10.0.1.1')).toMatchObject({ status: 401, started: 'site-lock' });
+    expect(one('10.0.1.2')).toMatchObject({ status: 429 });
+    expect(one('10.0.1.2')).not.toHaveProperty('started');
+  });
+
   it('uses the visitor address Cloudflare passes on, not the tunnel', () => {
     const auth = new AdminAuth('hunter2', () => 0);
     const viaTunnel = (visitor: string) =>
