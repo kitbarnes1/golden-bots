@@ -34,6 +34,10 @@ const JUST_STARTED_MS = 30_000;
 /** Watching with voices, further behind the live game than this and a Catch up button appears. */
 const BEHIND_NOTE_MS = 15_000;
 
+/** Things to look at rather than read. A replay holds on them for at least this long, so they don't flash past. */
+const BIG_MOMENTS = new Set<GameEvent['type']>(['ball_picked', 'bin_or_win_finished', 'eliminated', 'back_rows_revealed', 'tie_draw', 'final_reveal']);
+const BIG_MOMENT_MS = 2500;
+
 /** How long a replay waits before showing `next`: time to read what's on screen (`e`, the last thing shown). */
 function replayDelay(e: GameEvent, next: GameEvent, speed: number): number {
   // The same suspense as live: a pause before each vote is read out.
@@ -47,8 +51,10 @@ function replayDelay(e: GameEvent, next: GameEvent, speed: number): number {
           ? (e.thoughts ?? '')
           : e.type === 'interview'
             ? [e.answers.say, e.answers.why, e.answers.differently].join(' ')
-            : '';
-  return Math.min(6000, 700 + text.length * 22) / speed;
+            : e.type === 'ball_picked'
+              ? (e.say ?? '')
+              : '';
+  return Math.max(BIG_MOMENTS.has(e.type) ? BIG_MOMENT_MS : 0, Math.min(6000, 700 + text.length * 22)) / speed;
 }
 
 export function GamePage() {
