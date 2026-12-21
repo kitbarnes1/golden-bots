@@ -41,6 +41,16 @@ export interface GameSummary {
   players: GamePlayerSummary[];
 }
 
+/** How a game ended, for finding games: the jackpot was shared, one finalist stole it, or both tried to. */
+export const GAME_ENDINGS = ['shared', 'stolen', 'both_stole'] as const;
+export type GameEnding = (typeof GAME_ENDINGS)[number];
+
+export interface GameFilter {
+  /** Part of a contestant's name or model, or exactly a leaderboard row's key for just that contestant. */
+  who?: string;
+  ending?: GameEnding;
+}
+
 export interface GameDetail extends GameSummary {
   options: GameOptions;
   events: GameEvent[];

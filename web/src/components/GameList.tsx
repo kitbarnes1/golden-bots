@@ -18,8 +18,8 @@ function outcome(g: GameSummary): string {
   return `${thief.name} stole ${formatMoney(g.jackpot ?? 0)}`;
 }
 
-export function GameList({ games, onDelete }: { games: GameSummary[]; onDelete?: (id: string) => void }) {
-  if (games.length === 0) return <p className="muted">No games yet.</p>;
+export function GameList({ games, onDelete, empty = 'No games yet.' }: { games: GameSummary[]; onDelete?: (id: string) => void; empty?: string }) {
+  if (games.length === 0) return <p className="muted">{empty}</p>;
   return (
     <ul className="gamelist">
       {games.map((g) => (

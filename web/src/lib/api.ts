@@ -3,6 +3,7 @@ import type {
   CreateGameRequest,
   CreateGameResponse,
   GameDetail,
+  GameFilter,
   GameSummary,
   LeaderboardResponse,
   ModelOption,
@@ -87,7 +88,12 @@ export const api = {
   session: () => request<{ required: boolean; loggedIn: boolean }>('/api/session'),
   login: (password: string) => request<{ ok: true }>('/api/login', { method: 'POST', body: JSON.stringify({ password }) }),
   logout: () => request<{ ok: true }>('/api/logout', { method: 'POST' }),
-  games: (limit = 30, offset = 0) => request<GameSummary[]>(`/api/games?limit=${limit}&offset=${offset}`),
+  games: (limit = 30, offset = 0, filter: GameFilter = {}) => {
+    const q = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (filter.who) q.set('who', filter.who);
+    if (filter.ending) q.set('ending', filter.ending);
+    return request<GameSummary[]>(`/api/games?${q}`);
+  },
   game: (id: string) => {
     const token = playerToken.get(id);
     return request<GameDetail>(`/api/games/${id}`, token ? { headers: { 'x-player-token': token } } : {});

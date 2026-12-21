@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router';
 import { formatMoney, groupRows, type GroupBy, type LeaderboardResponse, type LeaderboardRow } from '@gb/shared';
 import { CompareChart } from '../components/CompareChart';
 import { RankChart } from '../components/RankChart';
@@ -290,7 +291,15 @@ export function LeaderboardPage() {
                               : r.key}
                         </div>
                       </td>
-                      <td className="num">{r.games}</td>
+                      <td className="num">
+                        {r.members ? (
+                          r.games
+                        ) : (
+                          <Link to={`/games?who=${encodeURIComponent(r.key)}`} title={`See ${r.label}'s games`} onClick={(e) => e.stopPropagation()}>
+                            {r.games}
+                          </Link>
+                        )}
+                      </td>
                       <td className="num strong">{formatMoney(Math.round(r.avgWinnings))}</td>
                       <td className="num">{formatMoney(Math.round(r.totalWinnings))}</td>
                       <td className="num">{formatMoney(Math.round(r.bestWin))}</td>

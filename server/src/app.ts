@@ -3,7 +3,7 @@ import path from 'node:path';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import type { ApiKeyStatus, CreateGameRequest, GameDetail, HumanActionRequest, ServerInfo } from '@gb/shared';
-import { canSee, modelFacts } from '@gb/shared';
+import { canSee, GAME_ENDINGS, modelFacts } from '@gb/shared';
 import { MOCK_STRATEGIES } from './agents/mock.js';
 import type { OpenRouterKey } from './apiKey.js';
 import { AdminAuth } from './auth.js';
@@ -167,10 +167,14 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
 
   app.get('/api/games', async (req) => {
-    const q = req.query as { limit?: string; offset?: string };
+    const q = req.query as { limit?: string; offset?: string; who?: unknown; ending?: unknown };
     const limit = Math.min(100, Math.max(1, Number(q.limit) || 30));
     const offset = Math.max(0, Number(q.offset) || 0);
-    return db.listGames(limit, offset);
+    const ending = GAME_ENDINGS.find((e) => e === q.ending);
+    return db.listGames(limit, offset, {
+      ...(typeof q.who === 'string' ? { who: q.who.slice(0, 100) } : {}),
+      ...(ending ? { ending } : {}),
+    });
   });
 
   app.post('/api/games', async (req, reply) => {

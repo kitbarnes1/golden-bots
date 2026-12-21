@@ -9,6 +9,7 @@ import type {
   CreateGameResponse,
   GameDetail,
   GameEvent,
+  GameSummary,
   LeaderboardResponse,
   ServerInfo,
 } from '@gb/shared';
@@ -142,6 +143,38 @@ describe('API', () => {
     const promised = splitPromises(game.events);
     expect(sum((r) => r.splitPromises)).toBe(promised.size);
     expect(sum((r) => r.promisesKept)).toBe(game.players.filter((p) => promised.has(p.seat) && p.finalChoice === 'split').length);
+  });
+
+  it('finds games by who played and how they ended', async () => {
+    const start = async (seats: string[]) => {
+      const res = await app.inject({ method: 'POST', url: '/api/games', payload: { seats: seats.map((model) => ({ kind: 'mock', model })) } });
+      const { id } = res.json<CreateGameResponse>();
+      await waitFor(() => !manager.isRunning(id));
+      return id;
+    };
+    const find = async (query: string) => (await app.inject(`/api/games?${query}`)).json<GameSummary[]>().map((g) => g.id);
+    const honest = await start(['mock/honest', 'mock/honest', 'mock/honest', 'mock/honest']);
+    const mixed = await start(['mock/bluffer', 'mock/chaos', 'mock/honest', 'mock/bluffer']);
+
+    expect(await find('')).toHaveLength(2);
+    expect(await find('who=mock/bluffer')).toEqual([mixed]); // a leaderboard key
+    expect(await find('who=BLUFF')).toEqual([mixed]); // part of a model, in any case
+    expect((await find('who=honest')).sort()).toEqual([honest, mixed].sort());
+    const game = await getGame(honest);
+    expect(await find(`who=${encodeURIComponent(game.players[0]!.name)}`)).toContain(honest); // a show name
+    // Wildcards and quotes are just characters.
+    expect(await find('who=%25')).toEqual([]);
+    expect(await find('who=_')).toEqual([]);
+    expect(await find("who='%20OR%201=1")).toEqual([]);
+
+    // Each finished game ended in exactly one way, and it's the way its finalists chose.
+    const endings = { shared: await find('ending=shared'), stolen: await find('ending=stolen'), both_stole: await find('ending=both_stole') };
+    expect(Object.values(endings).flat().sort()).toEqual([honest, mixed].sort());
+    for (const id of [honest, mixed]) {
+      const steals = (await getGame(id)).players.filter((p) => p.finalChoice === 'steal').length;
+      expect((['shared', 'stolen', 'both_stole'] as const).find((e) => endings[e].includes(id))).toBe((['shared', 'stolen', 'both_stole'] as const)[steals]);
+    }
+    expect(await find('ending=nonsense')).toHaveLength(2);
   });
 
   it('rejects bad lineups and AI seats without an API key', async () => {
