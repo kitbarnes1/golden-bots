@@ -129,10 +129,21 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   app.post('/api/login', async (req, reply) => {
     const result = auth.login(req, (req.body as { password?: unknown } | undefined)?.password);
+    // Every login and every failed guess gets its own line, so attempts are easy to find
+    // in the logs (search for "Admin login"). Never the password itself.
+    const who = {
+      ip: clientIp(req),
+      country: req.headers['cf-ipcountry'],
+      userAgent: String(req.headers['user-agent'] ?? '').slice(0, 200),
+    };
     if (result.ok) {
+      req.log.info(who, 'Admin login: signed in');
       void catalog.checkFree();
       return reply.header('set-cookie', result.cookie).send({ ok: true });
     }
+    req.log.warn({ ...who, status: result.status }, result.status === 429 ? 'Admin login: refused, locked out' : 'Admin login: wrong password');
+    if (result.started === 'ip-lock') req.log.warn(who, 'Admin login: too many wrong passwords, this address is locked out for 15 minutes');
+    if (result.started === 'site-lock') req.log.error(who, 'Admin login: too many wrong passwords site-wide, all logins paused for 30 minutes');
     // Slow down guessing scripts a little more.
     await new Promise((r) => setTimeout(r, 400));
     if (result.retryAfterSec) void reply.header('retry-after', String(result.retryAfterSec));
