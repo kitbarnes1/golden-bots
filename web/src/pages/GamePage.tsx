@@ -589,7 +589,7 @@ export function GamePage() {
           )}
 
           {activeTab === 'interviews' && <ExitInterviews view={view} events={shown} showThoughts={showThoughts} />}
-          {activeTab === 'stage' && view.stage === 'over' && <Summary view={view} interviews={interviewCount} onInterviews={() => setTab('interviews')} />}
+          {activeTab === 'stage' && view.stage === 'over' && <Summary view={view} rematch={auth.canAdmin ? id : null} interviews={interviewCount} onInterviews={() => setTab('interviews')} />}
           {view.error && <p className="error">The game stopped: {view.error}</p>}
 
           {myAwaiting && (
@@ -688,7 +688,18 @@ function VoiceNotice({ mode, status, tapAsked }: { mode: VoiceMode; status: Retu
   return null;
 }
 
-function Summary({ view, interviews, onInterviews }: { view: ReturnType<typeof buildView>; interviews: number; onInterviews: () => void }) {
+function Summary({
+  view,
+  rematch,
+  interviews,
+  onInterviews,
+}: {
+  view: ReturnType<typeof buildView>;
+  /** This game's id, for someone who can start another with the same contestants. */
+  rematch: string | null;
+  interviews: number;
+  onInterviews: () => void;
+}) {
   return (
     <section className="summary">
       <h2>Results</h2>
@@ -701,8 +712,13 @@ function Summary({ view, interviews, onInterviews }: { view: ReturnType<typeof b
         ))}
       </ol>
       <div className="summary__actions">
-        <Link className="btn btn--gold" to="/">
-          Play again
+        {rematch && (
+          <Link className="btn btn--gold" to={`/?again=${rematch}`} title="Set up another game with the same contestants and options">
+            Rematch
+          </Link>
+        )}
+        <Link className={rematch ? 'btn' : 'btn btn--gold'} to="/">
+          {rematch ? 'New game' : 'Play again'}
         </Link>
         {/* Games from before the interviews started have none. */}
         {interviews > 0 && (

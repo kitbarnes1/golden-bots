@@ -740,6 +740,9 @@ textarea {
   color: var(--text-2);
   font-weight: 600;
 }
+.newgame__reset {
+  margin-top: 10px;
+}
 .options-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
