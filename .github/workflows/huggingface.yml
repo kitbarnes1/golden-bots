@@ -44,7 +44,7 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -63,7 +63,7 @@ jobs:
           HF_DATASET_ID: ${{ vars.HF_DATASET_ID }}
 
       - name: Push the dataset
-        uses: huggingface/hub-sync@fdffea8e04104d0bd4e3181c5feb3025f0433ff5 # v0.3.0
+        uses: huggingface/hub-sync@0a256d5f9129c1073dcd6ed93daf1a501cf98462 # v0.4.0
         with:
           github_repo_id: ${{ github.repository }}
           huggingface_repo_id: ${{ vars.HF_DATASET_ID }}
@@ -72,7 +72,7 @@ jobs:
           subdirectory: dataset
 
       - name: Push the Space
-        uses: huggingface/hub-sync@fdffea8e04104d0bd4e3181c5feb3025f0433ff5 # v0.3.0
+        uses: huggingface/hub-sync@0a256d5f9129c1073dcd6ed93daf1a501cf98462 # v0.4.0
         with:
           github_repo_id: ${{ github.repository }}
           huggingface_repo_id: ${{ vars.HF_SPACE_ID }}
