@@ -3,7 +3,7 @@ name: Deploy
 # Builds the image, pushes it to ECR and tells the EC2 instance to redeploy.
 # Needs these repository variables (Settings > Secrets and variables > Actions >
 # Variables), all printed by `terraform output github_actions_variables`:
-#   AWS_REGION, AWS_DEPLOY_ROLE_ARN, ECR_REPOSITORY, EC2_INSTANCE_ID
+#   AWS_REGION, AWS_DEPLOY_ROLE_ARN, ECR_REPOSITORY, EC2_INSTANCE_ID, SETUP_PARAMETER
 on:
   push:
     branches: [main]
@@ -82,13 +82,20 @@ jobs:
       - name: Roll out on the instance
         env:
           INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+          SETUP_PARAMETER: ${{ vars.SETUP_PARAMETER }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
           TAG: ${{ github.sha }}
         run: |
           set -euo pipefail
           # Make sure security updates install themselves daily (dnf-automatic),
           # including on servers built before that was in user-data. Harmless to repeat.
-          PARAMS=$(jq -n --arg tag "$TAG" '{commands: [
+          # The host is shared with other apps, so each deploy first (re)installs our
+          # files from the setup script Terraform keeps in SSM. A new or replaced
+          # host therefore sets itself up on its next deploy.
+          PARAMS=$(jq -n --arg tag "$TAG" --arg setup "$SETUP_PARAMETER" --arg region "$AWS_REGION" '{commands: [
             "(rpm -q dnf-automatic >/dev/null || dnf -y -q install dnf-automatic) && sed -i \"s/^upgrade_type *=.*/upgrade_type = security/\" /etc/dnf/automatic.conf && systemctl enable --now dnf-automatic-install.timer || echo \"Could not set up automatic updates\"",
+            "aws ssm get-parameter --region \($region) --name \($setup) --query Parameter.Value --output text > /root/golden-balls-setup.sh",
+            "bash /root/golden-balls-setup.sh",
             "/opt/golden-balls/deploy.sh \($tag)"
           ]}')
           COMMAND_ID=$(aws ssm send-command \

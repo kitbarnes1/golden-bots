@@ -10,22 +10,15 @@ variable "name" {
   default     = "golden-balls"
 }
 
-variable "instance_type" {
-  description = "EC2 instance type. Must be ARM (Graviton) to match the AMI: t4g.micro is enough for a few concurrent games."
+variable "host_instance_id" {
+  description = "Existing EC2 instance that runs Golden Balls alongside other apps (it needs Docker and the SSM agent). Golden Balls no longer has a server of its own."
   type        = string
-  default     = "t4g.small"
 }
 
-variable "subnet_id" {
-  description = "Public subnet for the instance. Leave empty to use a subnet of the default VPC."
+variable "host_data_dir" {
+  description = "Directory on the host for the SQLite database. Put it on a volume that survives instance replacement."
   type        = string
-  default     = ""
-}
-
-variable "data_volume_size_gb" {
-  description = "Size of the EBS volume that holds the SQLite database."
-  type        = number
-  default     = 10
+  default     = "/opt/scalper/data/golden-balls"
 }
 
 variable "domain" {

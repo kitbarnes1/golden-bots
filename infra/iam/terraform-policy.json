@@ -4,7 +4,10 @@
     {
       "Sid": "Ec2ReadAll",
       "Effect": "Allow",
-      "Action": ["ec2:Describe*", "ec2:Get*"],
+      "Action": [
+        "ec2:Describe*",
+        "ec2:Get*"
+      ],
       "Resource": "*"
     },
     {
@@ -43,14 +46,20 @@
     {
       "Sid": "EcrLogin",
       "Effect": "Allow",
-      "Action": ["ecr:GetAuthorizationToken", "ecr:DescribeRepositories"],
+      "Action": [
+        "ecr:GetAuthorizationToken",
+        "ecr:DescribeRepositories"
+      ],
       "Resource": "*"
     },
     {
       "Sid": "S3BackupAndStateBuckets",
       "Effect": "Allow",
       "Action": "s3:*",
-      "Resource": ["arn:aws:s3:::golden-balls-*", "arn:aws:s3:::golden-balls-*/*"]
+      "Resource": [
+        "arn:aws:s3:::golden-balls-*",
+        "arn:aws:s3:::golden-balls-*/*"
+      ]
     },
     {
       "Sid": "SsmAppSecrets",
@@ -70,13 +79,20 @@
     {
       "Sid": "SsmPublicAmiLookup",
       "Effect": "Allow",
-      "Action": ["ssm:GetParameter", "ssm:GetParameters"],
+      "Action": [
+        "ssm:GetParameter",
+        "ssm:GetParameters"
+      ],
       "Resource": "arn:aws:ssm:*::parameter/aws/service/*"
     },
     {
       "Sid": "SsmDescribe",
       "Effect": "Allow",
-      "Action": ["ssm:DescribeParameters", "ssm:DescribeInstanceInformation", "ssm:DescribeSessions"],
+      "Action": [
+        "ssm:DescribeParameters",
+        "ssm:DescribeInstanceInformation",
+        "ssm:DescribeSessions"
+      ],
       "Resource": "*"
     },
     {
@@ -84,7 +100,11 @@
       "Effect": "Allow",
       "Action": "ssm:StartSession",
       "Resource": "arn:aws:ec2:*:*:instance/*",
-      "Condition": { "StringEquals": { "ssm:resourceTag/Project": "golden-balls" } }
+      "Condition": {
+        "StringEquals": {
+          "ssm:resourceTag/Project": "golden-balls"
+        }
+      }
     },
     {
       "Sid": "SessionManagerDocument",
@@ -95,7 +115,10 @@
     {
       "Sid": "SessionManagerOwnSessions",
       "Effect": "Allow",
-      "Action": ["ssm:TerminateSession", "ssm:ResumeSession"],
+      "Action": [
+        "ssm:TerminateSession",
+        "ssm:ResumeSession"
+      ],
       "Resource": "arn:aws:ssm:*:*:session/${aws:userid}-*"
     },
     {
@@ -121,16 +144,27 @@
     {
       "Sid": "IamOnlyAttachSsmCore",
       "Effect": "Allow",
-      "Action": ["iam:AttachRolePolicy", "iam:DetachRolePolicy"],
+      "Action": [
+        "iam:AttachRolePolicy",
+        "iam:DetachRolePolicy"
+      ],
       "Resource": "arn:aws:iam::*:role/golden-balls-*",
-      "Condition": { "ArnEquals": { "iam:PolicyARN": "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore" } }
+      "Condition": {
+        "ArnEquals": {
+          "iam:PolicyARN": "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+        }
+      }
     },
     {
       "Sid": "IamPassInstanceRoleToEc2",
       "Effect": "Allow",
       "Action": "iam:PassRole",
       "Resource": "arn:aws:iam::*:role/golden-balls-instance",
-      "Condition": { "StringEquals": { "iam:PassedToService": "ec2.amazonaws.com" } }
+      "Condition": {
+        "StringEquals": {
+          "iam:PassedToService": "ec2.amazonaws.com"
+        }
+      }
     },
     {
       "Sid": "IamInstanceProfile",
@@ -145,6 +179,24 @@
         "iam:UntagInstanceProfile"
       ],
       "Resource": "arn:aws:iam::*:instance-profile/golden-balls-*"
+    },
+    {
+      "Sid": "IamPolicyOnSharedHostRole",
+      "Effect": "Allow",
+      "Action": [
+        "iam:PutRolePolicy",
+        "iam:GetRolePolicy",
+        "iam:DeleteRolePolicy"
+      ],
+      "Resource": "arn:aws:iam::*:role/sentiment-scalper-InstanceRole-*"
+    },
+    {
+      "Sid": "IamReadSharedHostProfile",
+      "Effect": "Allow",
+      "Action": [
+        "iam:GetInstanceProfile"
+      ],
+      "Resource": "arn:aws:iam::*:instance-profile/sentiment-scalper-*"
     },
     {
       "Sid": "IamGithubOidcProvider",
