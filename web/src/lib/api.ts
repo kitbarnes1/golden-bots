@@ -147,4 +147,6 @@ export const prefs = {
     return allowed.includes(v as T) ? (v as T) : fallback;
   },
   setChoice: (key: string, value: string) => storageSet(`gb.pref.${key}`, value),
+  text: (key: string) => storageGet(`gb.pref.${key}`) ?? '',
+  setText: (key: string, value: string) => storageSet(`gb.pref.${key}`, value || null),
 };

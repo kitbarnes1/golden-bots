@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import {
   DEFAULT_OPTIONS,
   ESTIMATE_RANGE,
@@ -12,6 +12,7 @@ import {
 } from '@gb/shared';
 import { api, ApiError, playerToken, prefs } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { changedOptions, CHAT_LENGTHS, loadOptions, MESSAGE_CAPS, saveOptions, type SetupOptions } from '../lib/gameOptions';
 import { ModelPicker, type PriceTier } from './ModelPicker';
 
 interface SeatDraft {
@@ -75,17 +76,22 @@ function lineup(pool: ModelOption[]): string[] {
   return picks;
 }
 
-const CHAT_LENGTHS = [0, 30, 60, 90, 120, 180];
 const formatLength = (s: number) => (s === 0 ? 'No chat' : s < 120 ? `${s} seconds` : `${s / 60} minutes`);
 
 export function NewGameForm({ info }: { info: ServerInfo }) {
   const navigate = useNavigate();
   const [models, setModels] = useState<ModelOption[] | null>(null);
   const [seats, setSeats] = useState<SeatDraft[] | null>(null);
-  const [options, setOptions] = useState<Omit<GameOptions, 'seed'>>(() => ({
-    ...DEFAULT_OPTIONS,
-    readAtMyPace: prefs.get('readAtMyPace', DEFAULT_OPTIONS.readAtMyPace),
-  }));
+  // Remembered from last time (each change is saved as it's made).
+  const [options, setOptionsOnly] = useState<SetupOptions>(loadOptions);
+  const setOptions = (change: (o: SetupOptions) => SetupOptions) => {
+    const next = change(options);
+    setOptionsOnly(next);
+    saveOptions(next);
+  };
+  // A rematch (/?again=<game>): the same contestants and options as that game.
+  const [query] = useSearchParams();
+  const againId = query.get('again');
   const auth = useAuth();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -99,21 +105,32 @@ export function NewGameForm({ info }: { info: ServerInfo }) {
   const defaultMock = info.mockStrategies[0]?.id ?? 'mock/honest';
 
   useEffect(() => {
-    api
-      .models()
-      .then((list) => list, () => [] as ModelOption[])
-      .then((list) => {
-        setModels(list);
-        const featuredList = list.filter((m) => m.featured);
-        const picks = info.hasOpenRouterKey ? lineup(featuredList.length >= 2 ? featuredList : list) : [];
+    const again = againId && /^[\w-]+$/.test(againId) ? api.game(againId).catch(() => null) : null;
+    void Promise.all([api.models().catch(() => [] as ModelOption[]), again]).then(([list, game]) => {
+      setModels(list);
+      if (game) {
         setSeats(
-          Array.from({ length: 4 }, (_, i) =>
-            picks[i]
-              ? { kind: 'ai', model: picks[i]!, name: '' }
-              : { kind: 'mock', model: info.mockStrategies[i % info.mockStrategies.length]?.id ?? defaultMock, name: '' },
+          game.players.map((p) =>
+            p.kind === 'human' ? { kind: 'human', model: '', name: prefs.text('yourName') } : { kind: p.kind, model: p.model ?? defaultMock, name: '' },
           ),
         );
-      });
+        const { seed: _seed, ...same } = game.options;
+        setOptionsOnly({ ...DEFAULT_OPTIONS, ...same });
+        return;
+      }
+      if (againId) setError("Couldn't find that game's lineup, so here's a random one.");
+      const featuredList = list.filter((m) => m.featured);
+      const picks = info.hasOpenRouterKey ? lineup(featuredList.length >= 2 ? featuredList : list) : [];
+      setSeats(
+        Array.from({ length: 4 }, (_, i) =>
+          picks[i]
+            ? { kind: 'ai', model: picks[i]!, name: '' }
+            : { kind: 'mock', model: info.mockStrategies[i % info.mockStrategies.length]?.id ?? defaultMock, name: '' },
+        ),
+      );
+    });
+    // Read once, when the page opens: after that the seats are yours to change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [info.mockStrategies, info.hasOpenRouterKey, defaultMock]);
 
   if (!seats) {
@@ -127,6 +144,7 @@ export function NewGameForm({ info }: { info: ServerInfo }) {
 
   const update = (i: number, patch: Partial<SeatDraft>) =>
     setSeats((prev) => prev!.map((s, j) => (j === i ? { ...s, ...patch } : s)));
+  const changed = changedOptions(options);
   const hasHuman = seats.some((s) => s.kind === 'human');
   const aiCosts = seats.filter((s) => s.kind === 'ai' && s.model.trim()).map((s) => estimateSeatCost(all.find((m) => m.id === s.model), options));
   const knownCosts = aiCosts.filter((c): c is number => c !== null);
@@ -213,6 +231,7 @@ export function NewGameForm({ info }: { info: ServerInfo }) {
                   const kind = e.target.value as SeatDraft['kind'];
                   update(i, {
                     kind,
+                    ...(kind === 'human' ? { name: prefs.text('yourName') } : {}),
                     model: kind === 'mock' ? defaultMock : kind === 'ai' ? ((featured[i] ?? all[i] ?? all[0])?.id ?? '') : '',
                   });
                 }}
@@ -244,7 +263,10 @@ export function NewGameForm({ info }: { info: ServerInfo }) {
                   value={seat.name}
                   maxLength={20}
                   placeholder="Your name (optional)"
-                  onChange={(e) => update(i, { name: e.target.value })}
+                  onChange={(e) => {
+                    update(i, { name: e.target.value });
+                    prefs.setText('yourName', e.target.value.trim());
+                  }}
                   aria-label="Your name"
                 />
               )}
@@ -267,10 +289,7 @@ export function NewGameForm({ info }: { info: ServerInfo }) {
           <input
             type="checkbox"
             checked={options.readAtMyPace}
-            onChange={(e) => {
-              setOptions((o) => ({ ...o, readAtMyPace: e.target.checked }));
-              prefs.set('readAtMyPace', e.target.checked);
-            }}
+            onChange={(e) => setOptions((o) => ({ ...o, readAtMyPace: e.target.checked }))}
           />
           <span>
             Read at my own pace <span className="muted small">(after each thing an AI says, the game waits for you to click Continue)</span>
@@ -292,7 +311,9 @@ export function NewGameForm({ info }: { info: ServerInfo }) {
       )}
 
       <details className="newgame__options">
-        <summary>Game options</summary>
+        <summary>
+          Game options{changed > 0 && <span className="muted small"> · {changed} changed</span>}
+        </summary>
         <div className="options-grid">
           <label className="field">
             <span>Open-floor chat before each vote</span>
@@ -333,7 +354,7 @@ export function NewGameForm({ info }: { info: ServerInfo }) {
               value={options.chatMaxMessages}
               onChange={(e) => setOptions((o) => ({ ...o, chatMaxMessages: Number(e.target.value) }))}
             >
-              {[6, 8, 12, 16, 24].map((n) => (
+              {MESSAGE_CAPS.map((n) => (
                 <option key={n} value={n}>
                   {n}
                 </option>
@@ -361,13 +382,22 @@ export function NewGameForm({ info }: { info: ServerInfo }) {
             Contestants know which model each other is
           </label>
         </div>
+        {changed > 0 && (
+          <button
+            type="button"
+            className="btn btn--ghost btn--small newgame__reset"
+            onClick={() => setOptions((o) => ({ ...DEFAULT_OPTIONS, readAtMyPace: o.readAtMyPace }))}
+          >
+            Back to the usual options
+          </button>
+        )}
       </details>
 
       <TableCost costs={knownCosts} unknown={aiCosts.length - knownCosts.length} />
 
       {auth.required === null ? null : !auth.canAdmin ? (
         <div className="newgame__login">
-          <Link className="btn btn--gold btn--big" to="/login?next=/">
+          <Link className="btn btn--gold btn--big" to={`/login?next=${encodeURIComponent(againId ? `/?again=${againId}` : '/')}`}>
             Log in to start a game
           </Link>
           <p className="muted small">Games spend API credits, so starting one needs the admin login. Anyone can watch.</p>
