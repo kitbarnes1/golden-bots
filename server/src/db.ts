@@ -3,8 +3,10 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { splitPromises, TRUST_HUMANS_KEY } from '@gb/shared';
 import type {
+  GameEnding,
   GameEvent,
   GameEventBody,
+  GameFilter,
   GameOptions,
   GamePlayerSummary,
   GameStatus,
@@ -18,10 +20,13 @@ import type {
   TrustPair,
   TrustSource,
 } from '@gb/shared';
-import type { PlayerStats } from './engine/engine.js';
+import type { PlayerOutcome, PlayerStats } from './engine/engine.js';
 import { trustPairs } from './trust.js';
 
 /** SQL to run, or a step that needs code (such as reading back stored events). Each runs in a transaction. */
+/** What at least one finalist's outcome is (game_players.final_outcome) when a game ended this way. */
+const ENDING_OUTCOME: Record<GameEnding, PlayerOutcome> = { shared: 'shared', stolen: 'stole', both_stole: 'mutual_steal' };
+
 type Migration = string | ((sql: DatabaseSync) => void);
 
 const MIGRATIONS: Migration[] = [
@@ -404,10 +409,29 @@ export class Db {
     return row?.seat;
   }
 
-  listGames(limit: number, offset: number): GameSummary[] {
+  /** Newest first. */
+  listGames(limit: number, offset: number, filter: GameFilter = {}): GameSummary[] {
+    const where: string[] = [];
+    const args: string[] = [];
+    const who = filter.who?.trim();
+    if (who) {
+      const seat = 'EXISTS (SELECT 1 FROM game_players gp WHERE gp.game_id = games.id AND';
+      if (this.sql.prepare('SELECT 1 FROM game_players WHERE player_key = ? LIMIT 1').get(who)) {
+        where.push(`${seat} gp.player_key = ?)`);
+        args.push(who);
+      } else {
+        const like = `%${who.replace(/[\\%_]/g, '\\$&')}%`;
+        where.push(`${seat} (gp.name LIKE ? ESCAPE '\\' OR gp.model LIKE ? ESCAPE '\\' OR gp.model_label LIKE ? ESCAPE '\\'))`);
+        args.push(like, like, like);
+      }
+    }
+    if (filter.ending) {
+      where.push('EXISTS (SELECT 1 FROM game_players gp WHERE gp.game_id = games.id AND gp.final_outcome = ?)');
+      args.push(ENDING_OUTCOME[filter.ending]);
+    }
     const games = this.sql
-      .prepare('SELECT * FROM games ORDER BY created_at DESC LIMIT ? OFFSET ?')
-      .all(limit, offset) as Row[];
+      .prepare(`SELECT * FROM games ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY created_at DESC LIMIT ? OFFSET ?`)
+      .all(...args, limit, offset) as Row[];
     return this.withPlayers(games);
   }
 
