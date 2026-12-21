@@ -529,7 +529,7 @@ describe('API', () => {
     fs.writeFileSync(path.join(webDist, 'assets', 'app.js'), 'console.log(1)');
     fs.writeFileSync(
       path.join(webDist, 'index.html'),
-      '<html><head><meta property="og:image" content="__PUBLIC_URL__/og.png" /><meta property="og:url" content="__PUBLIC_URL__/" /></head><body></body></html>',
+      '<html><head><meta property="og:image" content="__PUBLIC_URL__/og.png" /><meta property="og:url" content="__PUBLIC_URL__/" /><meta property="og:title" content="Golden Bots" /></head><body></body></html>',
     );
     try {
       await setup({ webDist, publicUrl: 'https://bots.example.test/' });
@@ -543,6 +543,24 @@ describe('API', () => {
         expect(res.body).toContain('content="https://bots.example.test/"');
         expect(res.body).not.toContain('__PUBLIC_URL__');
       }
+      // A link to a game says who's in it, but not how it went or which people played.
+      const human = { kind: 'human', name: 'Secret <Sue>' };
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/games',
+        payload: { seats: [human, ...mocks.slice(0, 3).map((model) => ({ kind: 'mock', model }))] },
+      });
+      const { id } = res.json<CreateGameResponse>();
+      const live = await app.inject(`/game/${id}?at=3`);
+      expect(live.body).toContain(`content="https://bots.example.test/game/${id}"`);
+      expect(live.body).toMatch(/og:title" content="Live now: [^"]*Honest Abe[^"]* play Golden Bots"/);
+      expect(live.body).toMatch(/a human/i);
+      manager.abort(id);
+      await waitFor(() => !manager.isRunning(id));
+      const over = (await app.inject(`/game/${id}`)).body;
+      expect(over).not.toContain('Live now');
+      expect(over).not.toMatch(/Sue|abandoned/);
+
       // Link checkers often ask with HEAD first.
       expect((await app.inject({ method: 'HEAD', url: '/leaderboard' })).statusCode).toBe(200);
 

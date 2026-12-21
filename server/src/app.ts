@@ -12,6 +12,7 @@ import type { Config } from './config.js';
 import type { Db } from './db.js';
 import { GameManager, HttpError, type StreamMessage } from './games/manager.js';
 import type { ModelCatalog } from './models.js';
+import { withGamePreview } from './preview.js';
 
 export interface AppDeps {
   cfg: Config;
@@ -342,11 +343,16 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     return board;
   });
 
-  await serveWebApp(app, cfg.webDist, cfg.publicUrl);
+  await serveWebApp(app, cfg.webDist, cfg.publicUrl, (id) => db.getGame(id));
   return app;
 }
 
-async function serveWebApp(app: FastifyInstance, webDist: string, publicUrl: string): Promise<void> {
+async function serveWebApp(
+  app: FastifyInstance,
+  webDist: string,
+  publicUrl: string,
+  findGame: Db['getGame'],
+): Promise<void> {
   const index = path.join(webDist, 'index.html');
   if (!fs.existsSync(index)) {
     app.log.warn(`No web build at ${webDist}; serving the API only (use the Vite dev server for the UI).`);
@@ -374,6 +380,12 @@ async function serveWebApp(app: FastifyInstance, webDist: string, publicUrl: str
     if (!browsing || req.url.startsWith('/api/') || req.url.startsWith('/assets/')) {
       return reply.status(404).send({ error: 'Not found' });
     }
-    return reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(page);
+    // A shared link to a game says who's playing.
+    const id = /^\/game\/([\w-]+)\/?(?:\?|$)/.exec(req.url)?.[1];
+    const game = id ? findGame(id) : undefined;
+    return reply
+      .header('Cache-Control', 'no-cache')
+      .type('text/html; charset=utf-8')
+      .send(game ? withGamePreview(page, site, game) : page);
   });
 }
