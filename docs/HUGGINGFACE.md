@@ -82,9 +82,12 @@ it they point here.
 
 ### 2. On GitHub
 
-In the repo, go to **Settings > Secrets and variables > Actions**:
+In the repo, go to **Settings > Environments**, add an environment called `huggingface`,
+and under **Deployment branches and tags** pick **Selected branches and tags** and add `main`.
+Add `HF_TOKEN` there, as an environment secret: only workflows running on main can read it.
 
-- On the **Secrets** tab, add `HF_TOKEN` with the token.
+Then go to **Settings > Secrets and variables > Actions**:
+
 - On the **Variables** tab, add:
   - `HF_DATASET_ID`: the dataset's id, such as `your-name/golden-bots`
   - `HF_SPACE_ID`: the Space's id, such as `your-name/golden-bots`

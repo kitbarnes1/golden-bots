@@ -9,3 +9,12 @@ updates:
     groups:
       actions:
         patterns: ['*']
+  # The base image and the tunnel image are pinned to digests too.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly

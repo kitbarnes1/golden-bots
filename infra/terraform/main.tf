@@ -226,7 +226,7 @@ resource "aws_instance" "app" {
     backup_bucket   = aws_s3_bucket.backups.bucket
     data_volume_id  = replace(aws_ebs_volume.data.id, "-", "")
     compose_version = "v2.40.3"
-    cloudflared     = "cloudflare/cloudflared:2026.9.3"
+    cloudflared     = "cloudflare/cloudflared:2026.9.3@sha256:072c067d25ccbe61d46e18f0d0723255f2bb5304f7317caa95b27031520ff92c"
   })
 
   tags = {
