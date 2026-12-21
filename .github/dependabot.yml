@@ -14,6 +14,11 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Stay on the Node LTS line the app is built and tested on (22): take patches and
+    # minor updates, but leave a move to a new major version to a deliberate change.
+    ignore:
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
   - package-ecosystem: docker-compose
     directory: /
     schedule:
