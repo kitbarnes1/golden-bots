@@ -34,9 +34,10 @@ const JUST_STARTED_MS = 30_000;
 /** Watching with voices, further behind the live game than this and a Catch up button appears. */
 const BEHIND_NOTE_MS = 15_000;
 
-function replayDelay(e: GameEvent, speed: number): number {
+/** How long a replay waits before showing `next`: time to read what's on screen (`e`, the last thing shown). */
+function replayDelay(e: GameEvent, next: GameEvent, speed: number): number {
   // The same suspense as live: a pause before each vote is read out.
-  if (e.type === 'vote_revealed') return (e.index === e.total - 1 ? 3000 : 2000) / speed;
+  if (next.type === 'vote_revealed') return (next.index === next.total - 1 ? 3000 : 2000) / speed;
   const text =
     e.type === 'speech' || e.type === 'claim'
       ? e.say
@@ -198,7 +199,7 @@ export function GamePage() {
       const downloading = isNatural(voiceMode) && speaker.getStatus().natural === 'loading';
       const line = voicesOn && !downloading ? lineFor(e, view.players, detail?.viewer.seat) : null;
       if (!line) {
-        t = setTimeout(() => !cancelled && setCursor(next + 1), e ? replayDelay(e, speed) : 0);
+        t = setTimeout(() => !cancelled && setCursor(next + 1), e ? replayDelay(events[cursor - 1]!, e, speed) : 0);
         return;
       }
       // Shown when it starts to be heard, or straight away if it can't be (it's skipped, or the replay stops).
