@@ -8,6 +8,7 @@ import { Feed } from '../components/Feed';
 import { FinalStage } from '../components/FinalStage';
 import { ChatBox, FloorBanner } from '../components/OpenFloor';
 import { Podium } from '../components/Podium';
+import { ReplayTimeline } from '../components/ReplayTimeline';
 import { RoundsReview } from '../components/RoundsReview';
 import { TableStrip } from '../components/TableStrip';
 import { seatTalk, type Talk } from '../components/Talking';
@@ -257,12 +258,14 @@ export function GamePage() {
       : null;
   useTurnAlert(myTurn);
 
-  const startReplay = () => {
+  /** Move a replay to a moment (null = the end), playing on from there or staying put. */
+  const seek = (to: number | null, play: boolean) => {
     speaker.stop();
     replayGate.current = null;
-    setCursor(1);
-    setPlaying(true);
+    setCursor(to);
+    setPlaying(play);
   };
+  const startReplay = () => seek(1, true);
   // One step through a finished game: to the next (or back to the previous) event that shows anything.
   const step = (dir: 1 | -1) => {
     const shows = (i: number) => !SILENT.has(events[i]!.type) && (showThoughts || events[i]!.type !== 'thoughts');
@@ -285,7 +288,8 @@ export function GamePage() {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
       const t = e.target;
-      if (t instanceof Element && t.closest('input, textarea, select, button, a, [contenteditable]')) return;
+      // (The timeline is an input too, but there the keys mean the same thing.)
+      if (t instanceof Element && t.closest('input:not([type="range"]), textarea, select, button, a, [contenteditable]')) return;
       if (e.key === ' ') {
         e.preventDefault();
         if (cursor === null) startReplay();
@@ -300,12 +304,19 @@ export function GamePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game.status, detail, cursor, events, showThoughts]);
 
-  // A link to a moment (?at=<event>) opens the replay there, paused.
+  // A link to a moment (?at=<event>) opens the replay there, paused. ?watch=1 plays it from the
+  // start, before the result has been on screen to give it away (so: before the first paint).
   const openedAt = useRef(false);
-  useEffect(() => {
-    if (openedAt.current || !detail || game.status === 'running' || events.length === 0) return;
+  useLayoutEffect(() => {
+    if (openedAt.current || !detail || events.length === 0) return;
     openedAt.current = true;
-    const at = Number(new URLSearchParams(window.location.search).get('at'));
+    if (game.status === 'running') return; // Followed live, it doesn't turn into a replay when it ends.
+    const query = new URLSearchParams(window.location.search);
+    if (query.get('watch') === '1') {
+      startReplay();
+      return;
+    }
+    const at = Number(query.get('at'));
     if (!Number.isFinite(at) || at <= 0) return;
     const upTo = events.findIndex((e) => e.seq > at);
     if (upTo !== -1) setCursor(Math.max(1, upTo));
@@ -475,6 +486,8 @@ export function GamePage() {
           )}
         </div>
       </div>
+
+      {!live && <ReplayTimeline events={events} cursor={cursor} onSeek={(to) => seek(to, false)} onJump={(to) => seek(to, true)} />}
 
       {!viewer.omniscient && (
         <p className="notice">

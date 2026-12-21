@@ -28,6 +28,12 @@ export function HomePage() {
     return () => clearInterval(t);
   }, []);
 
+  // Something to watch straight away: a game that's on now, or else the latest full replay (one
+  // between AIs if there is one), opened from the start so the result isn't given away.
+  const live = games.find((g) => g.status === 'running');
+  const finished = games.filter((g) => g.status === 'finished' && g.ranked);
+  const replay = finished.find((g) => !g.hasHuman) ?? finished[0];
+
   return (
     <div className="page home">
       <section className="hero">
@@ -42,6 +48,17 @@ export function HomePage() {
           theory: split, or steal? Watch them play, read their private thoughts, or take a seat yourself.
         </p>
         <div className="hero__links">
+          {live ? (
+            <Link to={`/game/${live.id}`} className="btn btn--gold">
+              Watch the live game
+            </Link>
+          ) : (
+            replay && (
+              <Link to={`/game/${replay.id}?watch=1`} className="btn btn--gold">
+                ▶ Watch a game
+              </Link>
+            )
+          )}
           <Link to="/leaderboard" className="btn btn--ghost">
             See the leaderboard
           </Link>
