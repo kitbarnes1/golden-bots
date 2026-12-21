@@ -1,35 +1,9 @@
 locals {
   hostname   = "${var.subdomain}.${var.domain}"
   ssm_prefix = "/${var.name}"
-  subnet_id  = var.subnet_id != "" ? var.subnet_id : sort(data.aws_subnets.default.ids)[0]
 }
 
 data "aws_caller_identity" "current" {}
-
-data "aws_vpc" "default" {
-  default = true
-}
-
-data "aws_subnets" "default" {
-  filter {
-    name   = "vpc-id"
-    values = [data.aws_vpc.default.id]
-  }
-  filter {
-    name   = "default-for-az"
-    values = ["true"]
-  }
-}
-
-data "aws_subnet" "selected" {
-  id = local.subnet_id
-}
-
-# Latest Amazon Linux 2023 for ARM. Changes are ignored on the instance so a new
-# AMI never replaces a running server by surprise.
-data "aws_ssm_parameter" "al2023_arm64" {
-  name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64"
-}
 
 # ------------------------------------------------------------------ images
 
@@ -112,30 +86,24 @@ resource "aws_ssm_parameter" "tunnel_token" {
   value = data.cloudflare_zero_trust_tunnel_cloudflared_token.app.token
 }
 
-# ---------------------------------------------------------------- instance
+# ------------------------------------------------------------------- host
+# Golden Balls runs on a server it shares with other apps (see
+# var.host_instance_id) instead of paying for its own server, disks and public
+# IP. It needs nothing inbound: the Cloudflare Tunnel dials out.
 
-resource "aws_iam_role" "instance" {
-  name = "${var.name}-instance"
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect    = "Allow"
-      Principal = { Service = "ec2.amazonaws.com" }
-      Action    = "sts:AssumeRole"
-    }]
-  })
+data "aws_instance" "host" {
+  instance_id = var.host_instance_id
 }
 
-# Shell access via SSM Session Manager (no SSH keys, no open ports), and the
-# target for deploy commands from GitHub Actions.
-resource "aws_iam_role_policy_attachment" "ssm_core" {
-  role       = aws_iam_role.instance.name
-  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+data "aws_iam_instance_profile" "host" {
+  name = data.aws_instance.host.iam_instance_profile
 }
 
-resource "aws_iam_role_policy" "instance" {
-  name = "${var.name}-instance"
-  role = aws_iam_role.instance.id
+# What the app needs on the host, added to the host's own role: pull our image,
+# read our settings and setup script, and write backups.
+resource "aws_iam_role_policy" "host" {
+  name = "${var.name}-on-host"
+  role = data.aws_iam_instance_profile.host.role_name
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
@@ -163,86 +131,24 @@ resource "aws_iam_role_policy" "instance" {
   })
 }
 
-resource "aws_iam_instance_profile" "instance" {
-  name = "${var.name}-instance"
-  role = aws_iam_role.instance.name
-}
-
-# No inbound rules at all: the Cloudflare Tunnel dials out.
-resource "aws_security_group" "instance" {
-  name        = "${var.name}-instance"
-  description = "Golden Balls app server (egress only)"
-  vpc_id      = data.aws_subnet.selected.vpc_id
-
-  egress {
-    description = "All outbound (OpenRouter, Cloudflare, AWS APIs, package repos)"
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
-}
-
-# The database lives on its own volume so it survives instance replacement.
-resource "aws_ebs_volume" "data" {
-  availability_zone = data.aws_subnet.selected.availability_zone
-  size              = var.data_volume_size_gb
-  type              = "gp3"
-  encrypted         = true
-
-  tags = {
-    Name = "${var.name}-data"
-  }
-
-  lifecycle {
-    prevent_destroy = true
-  }
-}
-
-resource "aws_instance" "app" {
-  ami                         = data.aws_ssm_parameter.al2023_arm64.value
-  instance_type               = var.instance_type
-  subnet_id                   = local.subnet_id
-  vpc_security_group_ids      = [aws_security_group.instance.id]
-  iam_instance_profile        = aws_iam_instance_profile.instance.name
-  associate_public_ip_address = true
-
-  metadata_options {
-    http_tokens                 = "required"
-    http_put_response_hop_limit = 2
-  }
-
-  root_block_device {
-    volume_size = 20
-    volume_type = "gp3"
-    encrypted   = true
-  }
-
-  user_data = templatefile("${path.module}/user-data.sh.tftpl", {
+locals {
+  host_setup = templatefile("${path.module}/host-setup.sh.tftpl", {
     region          = var.aws_region
     ssm_prefix      = local.ssm_prefix
     registry        = split("/", aws_ecr_repository.app.repository_url)[0]
     repository_url  = aws_ecr_repository.app.repository_url
     backup_bucket   = aws_s3_bucket.backups.bucket
-    data_volume_id  = replace(aws_ebs_volume.data.id, "-", "")
+    data_dir        = var.host_data_dir
     compose_version = "v2.40.3"
     cloudflared     = "cloudflare/cloudflared:2026.9.3@sha256:072c067d25ccbe61d46e18f0d0723255f2bb5304f7317caa95b27031520ff92c"
   })
-
-  tags = {
-    Name = var.name
-  }
-
-  lifecycle {
-    ignore_changes = [ami, user_data]
-  }
-
-  # Secrets must exist before first boot renders them.
-  depends_on = [aws_ssm_parameter.app, aws_ssm_parameter.tunnel_token]
 }
 
-resource "aws_volume_attachment" "data" {
-  device_name = "/dev/sdf"
-  volume_id   = aws_ebs_volume.data.id
-  instance_id = aws_instance.app.id
+# Every deploy fetches and runs this before deploy.sh, so a new or replaced host
+# sets itself up. No secrets in it: those stay in the SecureString parameters.
+resource "aws_ssm_parameter" "host_setup" {
+  name  = "${local.ssm_prefix}/setup/script"
+  type  = "String"
+  tier  = length(local.host_setup) > 4096 ? "Advanced" : "Standard"
+  value = local.host_setup
 }

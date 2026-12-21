@@ -4,7 +4,7 @@ output "url" {
 
 output "instance_id" {
   description = "Set as the EC2_INSTANCE_ID GitHub Actions variable. Shell in with: aws ssm start-session --target <id>"
-  value       = aws_instance.app.id
+  value       = var.host_instance_id
 }
 
 output "ecr_repository_url" {
@@ -26,6 +26,7 @@ output "github_actions_variables" {
     AWS_REGION          = var.aws_region
     AWS_DEPLOY_ROLE_ARN = aws_iam_role.github_deploy.arn
     ECR_REPOSITORY      = aws_ecr_repository.app.name
-    EC2_INSTANCE_ID     = aws_instance.app.id
+    EC2_INSTANCE_ID     = var.host_instance_id
+    SETUP_PARAMETER     = aws_ssm_parameter.host_setup.name
   }
 }

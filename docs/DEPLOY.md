@@ -8,12 +8,19 @@ Cloudflare Tunnel.
 
 The setup in `infra/terraform` creates:
 
-- A small **EC2 instance** (Graviton `t4g.small` by default, or `t4g.micro` with 1 GB of swap to
-  save money; about $20 or $14 a month all in, counting disks and the public IPv4 address) running
-  the app and `cloudflared` with Docker Compose. It has **no inbound ports**: a **Cloudflare
-  Tunnel** carries traffic for `<subdomain>.<your domain>`, and Cloudflare handles TLS.
-- A separate encrypted **EBS volume** for the SQLite database, so it survives instance
-  replacement, plus **nightly backups to S3** (kept 90 days).
+- **No server of its own.** The app and `cloudflared` run with Docker Compose on an existing EC2
+  instance it shares with other apps (`host_instance_id`; today the sentiment-scalper server),
+  which saves its own instance, disks and public IPv4 address. The host needs Docker and the SSM
+  agent; Golden Balls brings its own copy of Docker Compose, so the host's is never changed.
+  There are **no inbound ports**: a **Cloudflare Tunnel** carries traffic for
+  `<subdomain>.<your domain>`, and Cloudflare handles TLS.
+- The SQLite database lives in `host_data_dir` (default `/opt/scalper/data/golden-balls`, on
+  the host's data volume, so it survives the host being replaced), plus **nightly backups to S3**
+  (kept 90 days).
+- A **setup script** in SSM (`/golden-balls/setup/script`). Every deploy runs it before
+  `deploy.sh`, so a new or replaced host installs Golden Balls by itself. It only writes files,
+  and adds a policy to the host's role so it can pull the image, read the settings and write
+  backups.
 - An **ECR** repository for images, and **SSM Parameter Store** entries for your secrets.
 - A **GitHub Actions OIDC role**, so pushes to `main` build an ARM image, push it to ECR and roll
   it out over SSM. No AWS keys are stored in GitHub.
@@ -61,12 +68,12 @@ OIDC provider (`token.actions.githubusercontent.com`), set `create_github_oidc_p
 ### 3. Connect GitHub Actions
 
 In the GitHub repo, open Settings → Secrets and variables → Actions → **Variables** and add the
-four values from `terraform output github_actions_variables`: `AWS_REGION`,
-`AWS_DEPLOY_ROLE_ARN`, `ECR_REPOSITORY` and `EC2_INSTANCE_ID`.
+five values from `terraform output github_actions_variables`: `AWS_REGION`,
+`AWS_DEPLOY_ROLE_ARN`, `ECR_REPOSITORY`, `EC2_INSTANCE_ID` (the host) and `SETUP_PARAMETER`.
 
 Then merge to `main` (or run the **Deploy** workflow by hand). The workflow runs the tests,
-builds a `linux/arm64` image, pushes it to ECR and runs `/opt/golden-balls/deploy.sh <sha>` on
-the instance. A minute later the site is live at `https://<subdomain>.<your domain>`. Deploys
+builds a `linux/arm64` image, pushes it to ECR, then on the host runs the setup script and
+`/opt/golden-balls/deploy.sh <sha>`. A minute later the site is live at `https://<subdomain>.<your domain>`. Deploys
 run one at a time, and a push that GitHub delivers after a newer one is skipped, so the site
 never slips back to an older version.
 
@@ -76,17 +83,20 @@ deploy.
 ### Running it
 
 - **Shell on the server** (no SSH needed): `aws ssm start-session --target <instance_id>`
-- **Logs**: `cd /opt/golden-balls && sudo docker compose logs -f app`
+- **Logs**: `cd /opt/golden-balls && sudo bin/docker-compose logs -f app` (use this copy of Compose,
+  not the host's)
 - **Change a setting or secret**: edit `terraform.tfvars` (use `extra_app_env` for things like
   `AUTOPLAY_INTERVAL_MINUTES`), run `terraform apply`, then rerun the Deploy workflow or
   `sudo /opt/golden-balls/deploy.sh` on the server.
 - **Backups**: run nightly by a systemd timer (`systemctl list-timers golden-balls-backup*`).
   Run one now with `sudo /opt/golden-balls/backup.sh`.
-- **Restore**: stop the app (`sudo docker compose stop app`), copy a backup from S3 over
-  `/var/lib/golden-balls/data/golden-balls.db`, delete the `-wal` and `-shm` files next to it,
-  then `sudo docker compose start app`.
-- **Tear down**: the data volume has `prevent_destroy` so the leaderboard can't be deleted by
-  accident. Remove that line from `main.tf` before `terraform destroy`.
+- **Restore**: stop the app (`sudo bin/docker-compose stop app`), copy a backup from S3 over
+  `<host_data_dir>/golden-balls.db`, delete the `-wal` and `-shm` files next to it, then
+  `sudo bin/docker-compose start app`.
+- **Tear down**: `terraform destroy` removes Golden Balls' AWS and Cloudflare resources and the
+  policy on the host's role. It doesn't touch the host: stop the containers there
+  (`sudo bin/docker-compose down`) and delete `/opt/golden-balls` and the data directory if you
+  want them gone.
 
 ## Any Docker host + a Cloudflare Tunnel
 

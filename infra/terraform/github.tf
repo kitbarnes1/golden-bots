@@ -67,7 +67,7 @@ resource "aws_iam_role_policy" "github_deploy" {
         Effect = "Allow"
         Action = ["ssm:SendCommand"]
         Resource = [
-          aws_instance.app.arn,
+          data.aws_instance.host.arn,
           "arn:aws:ssm:${var.aws_region}::document/AWS-RunShellScript",
         ]
       },
