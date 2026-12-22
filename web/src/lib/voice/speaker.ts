@@ -66,7 +66,13 @@ interface Render {
   /** Characters in the line, and seconds of it made so far (at the voice's own speed). */
   chars: number;
   made: number;
+  /** The length of each sentence in characters, and how many of them have been made. */
+  sentences: number[];
+  parts: number;
 }
+
+/** Lengths of a line's sentences, split about where the voice model splits them. */
+const sentenceLengths = (text: string) => (text.match(/[^.!?]+[.!?]*/g) ?? [text]).map((p) => p.trim().length).filter((n) => n > 0);
 
 /**
  * Kokoro leaves about a quarter of a second of silence before each sentence and half a second
@@ -88,7 +94,7 @@ function trimmed(samples: Float32Array, sampleRate: number): Float32Array {
 }
 
 /** A little over this much spare, in seconds, before a line starts, in case a sentence is slower to make than expected. */
-const SPARE_S = 1;
+const SPARE_S = 0.5;
 
 /**
  * A live game can say things faster than they can be voiced, so keeping up beats saying everything:
@@ -142,9 +148,13 @@ class Speaker {
    * said, so a line only starts once enough is made to play to the end without stopping.
    */
   private makeRate = 0.5;
+  /** The rate above is a guess until the first sentence is made: that replaces it, later ones adjust it. */
+  private rateMeasured = false;
   private secondsPerChar = 0.065;
   /** When the worker last handed back a sentence, or started on a line after being idle. */
   private workerMark = 0;
+  /** When the voices last got anywhere: some of the model arrived, or a sentence was made or said. */
+  private progressAt = Date.now();
 
   // For React's useSyncExternalStore.
   subscribe = (fn: () => void) => {
@@ -156,6 +166,16 @@ class Speaker {
   private set(patch: Partial<VoiceStatus>) {
     this.status = { ...this.status, ...patch };
     for (const fn of this.listeners) fn();
+  }
+
+  /**
+   * How long (ms) the voices have been getting nowhere. Not the same as slow: 0 while anything is
+   * being said, or while they're hushed for the microphone.
+   */
+  stuckFor(): number {
+    const saying = this.ctx?.state === 'running' && this.playhead > this.ctx.currentTime;
+    if (saying || this.held > 0) this.progressAt = Date.now();
+    return Date.now() - this.progressAt;
   }
 
   setMode(mode: VoiceMode): void {
@@ -189,6 +209,8 @@ class Speaker {
     if (this.status.mode === 'off' || !text) return Promise.resolve();
     return new Promise((done) => {
       const now = Date.now();
+      // With nothing else to say, the wait for this line starts now.
+      if (!this.current && this.playing.size === 0) this.progressAt = now;
       this.queue.push({ line: { ...line, text }, done, ...(onStart ? { onStart } : {}), ...(live ? { liveSince: now } : {}) });
       if (live) this.catchUp(now);
       this.pump();
@@ -327,6 +349,7 @@ class Speaker {
     this.worker?.terminate();
     this.worker = null;
     this.workerDevice = null;
+    this.rateMeasured = false;
     this.renders.clear();
     this.byId.clear();
     for (const w of this.readyWaiters) w(false);
@@ -335,6 +358,7 @@ class Speaker {
   }
 
   private fromWorker(msg: FromWorker): void {
+    this.progressAt = Date.now();
     if (msg.type === 'progress') this.set({ loaded: msg.loaded, total: msg.total });
     else if (msg.type === 'ready' || msg.type === 'failed') {
       this.set({ natural: msg.type === 'ready' ? 'ready' : 'failed' });
@@ -349,12 +373,17 @@ class Speaker {
       const now = performance.now();
       const samples = trimmed(msg.samples, msg.sampleRate);
       const seconds = samples.length / msg.sampleRate;
-      if (now > this.workerMark) this.makeRate = 0.7 * this.makeRate + 0.3 * Math.min(10, (seconds * 1000) / (now - this.workerMark));
+      if (now > this.workerMark) {
+        const rate = Math.min(10, (seconds * 1000) / (now - this.workerMark));
+        this.makeRate = this.rateMeasured ? 0.7 * this.makeRate + 0.3 * rate : rate;
+        this.rateMeasured = true;
+      }
       this.workerMark = now;
       const buffer = this.ctx.createBuffer(1, samples.length, msg.sampleRate);
       buffer.copyToChannel(samples as Float32Array<ArrayBuffer>, 0);
       r.chunks.push(buffer);
       r.made += buffer.duration;
+      r.parts++;
       r.onChange?.();
     } else if (msg.type === 'done') {
       const r = this.byId.get(msg.id);
@@ -385,7 +414,7 @@ class Speaker {
     if (existing) return existing;
     // The worker makes one line at a time: if it had nothing to do, its clock starts now.
     if (![...this.renders.values()].some((x) => !x.finished)) this.workerMark = performance.now();
-    const r: Render = { id: ++this.nextId, key, chunks: [], finished: false, onChange: null, chars: line.text.length, made: 0 };
+    const r: Render = { id: ++this.nextId, key, chunks: [], finished: false, onChange: null, chars: line.text.length, made: 0, sentences: sentenceLengths(line.text), parts: 0 };
     this.renders.set(key, r);
     this.byId.set(r.id, r);
     // A pitch shift comes from playing faster or slower (see playNatural), so the speed asked for here allows for it.
@@ -495,16 +524,23 @@ class Speaker {
   }
 
   /**
-   * Can this line start without running dry part way? Yes once it's all made, or once what's
-   * made lasts long enough to cover making the rest: if speech is made at `makeRate` seconds a
-   * second, the rest (R seconds, guessed from its length) takes R / makeRate to make, while R
-   * of it plays as it comes, so what's made already needs to cover the difference.
+   * Can this line start without running dry part way? Yes once it's all made, or once every sentence
+   * still to come should be made before the ones ahead of it have been said. Speech arrives a whole
+   * sentence at a time, so a short sentence before a long one isn't enough to start on, even on a
+   * device that makes speech faster than it's said.
    */
   private readyToPlay(r: Render): boolean {
     if (r.finished) return true;
     if (r.made === 0) return false;
-    const rest = Math.max(0, r.chars * this.secondsPerChar - r.made);
-    return r.made >= rest * Math.max(0, 1 / this.makeRate - 1) + SPARE_S;
+    let saying = r.made - SPARE_S;
+    let making = 0;
+    for (const chars of r.sentences.slice(r.parts)) {
+      const seconds = chars * this.secondsPerChar;
+      making += seconds / this.makeRate;
+      if (making > saying) return false;
+      saying += seconds;
+    }
+    return true;
   }
 
   // ------------------------------------------------------------ basic
@@ -538,6 +574,7 @@ class Speaker {
         const moveOn = () => {
           if (moved) return;
           moved = true;
+          this.progressAt = Date.now();
           next();
         };
         // Some browsers never say they've finished (or have no voices at all): move on after a generous wait.

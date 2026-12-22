@@ -54,6 +54,8 @@ export interface FinalView {
 }
 
 export interface FloorView {
+  /** The event that opened it, which tells one chat from the next. */
+  seq: number;
   stage: string;
   participants: number[];
   durationMs: number;
@@ -229,6 +231,7 @@ function apply(v: GameView, e: GameEvent): void {
       break;
     case 'chat_started':
       v.floor = {
+        seq: e.seq,
         stage: e.stage,
         participants: e.participants,
         durationMs: e.durationMs,

@@ -63,13 +63,15 @@ export function ChatBox({ gameId, floor, mySeat, players, skewMs, stoppedAt }: C
   const [error, setError] = useState<string | null>(null);
   const left = useSecondsLeft(floor.endsAt, skewMs, stoppedAt);
   const others = floor.participants.filter((s) => s !== mySeat);
+  // With one other person left (after round 2, and in the final), everything is said to them.
+  const target = others.length === 1 ? others[0]! : to;
 
-  // A new conversation starts fresh.
+  // A new conversation starts fresh. (Not each time its clock moves, which it does after every pause.)
   useEffect(() => {
     setDone(false);
     setTo(null);
     setError(null);
-  }, [floor.endsAt]);
+  }, [floor.seq]);
 
   /** Sends what's in the box, or what was just said into the microphone. */
   const send = async (spoken?: string) => {
@@ -78,7 +80,7 @@ export function ChatBox({ gameId, floor, mySeat, players, skewMs, stoppedAt }: C
     setBusy(true);
     setError(null);
     try {
-      await api.chat(gameId, message, to);
+      await api.chat(gameId, message, target);
       setText('');
       setDone(false);
     } catch (err) {
@@ -108,36 +110,38 @@ export function ChatBox({ gameId, floor, mySeat, players, skewMs, stoppedAt }: C
       </div>
       {done ? (
         <p className="muted">
-          You've said your piece. The floor closes when the others are done too.{' '}
+          You've said your piece. The floor closes when {others.length === 1 ? `${players[others[0]!]?.name} is` : 'the others are'} done too.{' '}
           <button type="button" className="linklike" onClick={() => setDone(false)}>
             Say something else
           </button>
         </p>
       ) : (
         <form
-          className="chatbox__form"
+          className={`chatbox__form${others.length === 1 ? ' chatbox__form--one' : ''}`}
           onSubmit={(e) => {
             e.preventDefault();
             void send();
           }}
         >
-          <select
-            value={to ?? ''}
-            onChange={(e) => setTo(e.target.value === '' ? null : Number(e.target.value))}
-            aria-label="Who you're talking to"
-          >
-            <option value="">To everyone</option>
-            {others.map((s) => (
-              <option key={s} value={s}>
-                To {players[s]?.name}
-              </option>
-            ))}
-          </select>
+          {others.length > 1 && (
+            <select
+              value={to ?? ''}
+              onChange={(e) => setTo(e.target.value === '' ? null : Number(e.target.value))}
+              aria-label="Who you're talking to"
+            >
+              <option value="">To everyone</option>
+              {others.map((s) => (
+                <option key={s} value={s}>
+                  To {players[s]?.name}
+                </option>
+              ))}
+            </select>
+          )}
           <input
             value={text}
             onChange={(e) => setText(e.target.value)}
             maxLength={400}
-            placeholder={to === null ? 'Persuade, accuse, make a deal…' : `Ask ${players[to]?.name} something…`}
+            placeholder={target === null ? 'Persuade, accuse, make a deal…' : `Say something to ${players[target]?.name}…`}
             aria-label="Your message"
             autoFocus
           />
