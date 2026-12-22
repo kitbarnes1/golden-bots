@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import {
   DEFAULT_OPTIONS,
@@ -13,6 +13,7 @@ import {
 import { api, ApiError, playerToken, prefs } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { changedOptions, CHAT_LENGTHS, loadOptions, MESSAGE_CAPS, saveOptions, type SetupOptions } from '../lib/gameOptions';
+import { isNatural, speaker } from '../lib/voice/speaker';
 import { ModelPicker, type PriceTier } from './ModelPicker';
 
 interface SeatDraft {
@@ -93,6 +94,7 @@ export function NewGameForm({ info }: { info: ServerInfo }) {
   const [query] = useSearchParams();
   const againId = query.get('again');
   const auth = useAuth();
+  const voices = useSyncExternalStore(speaker.subscribe, speaker.getStatus);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [checkingFree, setCheckingFree] = useState(false);
@@ -410,6 +412,11 @@ export function NewGameForm({ info }: { info: ServerInfo }) {
         >
           {busy ? 'Starting…' : hasHuman ? 'Take your seat' : 'Start the show'}
         </button>
+      )}
+      {auth.canAdmin && isNatural(voices.mode) && voices.natural === 'loading' && (
+        <p className="muted small" role="status">
+          Getting the voices ready… Start now and the host will need a moment before the welcome.
+        </p>
       )}
       {error && <p className="error">{error}</p>}
     </section>

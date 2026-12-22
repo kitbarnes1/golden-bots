@@ -25,10 +25,12 @@ import { gpuAvailable, isNatural, speaker, VOICE_MODES, type VoiceMode } from '.
 
 /** Events that don't change anything on screen, so replays skip straight past them. */
 const SILENT = new Set<GameEvent['type']>(['awaiting_input', 'input_received', 'vote_cast', 'trust', 'chat_pass', 'paused', 'resumed']);
-/** Watching live with voices on, a line waits at most this long to be heard before it's shown anyway. */
-const MAX_HOLD_MS = 180_000;
-/** Playing at your own pace, a line waits at most this long: the game is waiting for you, but a vote or claim may be too. */
-const MAX_HOLD_PLAYING_MS = 20_000;
+/**
+ * With voices on, a line waits to be heard before it's shown. If the voices get stuck (get nowhere
+ * for this long), it's shown anyway: sooner for a player, as the game is waiting for them.
+ */
+const MAX_STUCK_MS = 180_000;
+const MAX_STUCK_PLAYING_MS = 45_000;
 /** A game opened this soon after it began is voiced from its first line. */
 const JUST_STARTED_MS = 30_000;
 /** Watching with voices, further behind the live game than this and a Catch up button appears. */
@@ -133,12 +135,14 @@ export function GamePage() {
   }, [readingSeq]);
 
   // Voices: the speaker follows the chosen mode, and goes quiet when you leave the game.
-  useEffect(() => speaker.setMode(voiceMode), [voiceMode]);
-  useEffect(() => () => speaker.stop(), [id]);
+  // (Layout effects, so they come before the one below.)
+  useLayoutEffect(() => speaker.setMode(voiceMode), [voiceMode]);
+  useLayoutEffect(() => () => speaker.stop(), [id]);
 
   // Live: read out each new line as it comes in (not the ones from before the page opened, or before voices were on).
+  // Before the screen is drawn, or a line held back to be heard would flash up first.
   const liveSpoken = useRef<number | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const last = events.at(-1)?.seq ?? -1;
     if (game.status !== 'running' || cursor !== null) {
       liveSpoken.current = null;
@@ -170,7 +174,14 @@ export function GamePage() {
         const letGo = () => setHeldBack((held) => (held.includes(seq) ? held.filter((s) => s !== seq) : held));
         setHeldBack((held) => [...held, seq]);
         // Only a voice that's stuck lets a line through unheard.
-        const guard = setTimeout(letGo, isPlayer ? MAX_HOLD_PLAYING_MS : MAX_HOLD_MS);
+        const patience = isPlayer ? MAX_STUCK_PLAYING_MS : MAX_STUCK_MS;
+        let guard: ReturnType<typeof setTimeout>;
+        const check = () => {
+          const left = patience - speaker.stuckFor();
+          if (left <= 0) letGo();
+          else guard = setTimeout(check, left);
+        };
+        guard = setTimeout(check, patience);
         // Not \`live\`: watching, nothing is skipped to catch up (Catch up does that, when asked).
         void speaker.say(line, { onStart: letGo }).then(() => {
           clearTimeout(guard);
@@ -362,9 +373,20 @@ export function GamePage() {
   const activeTab = tab === 'interviews' && interviewCount === 0 ? 'stage' : tab;
   const replaying = cursor !== null;
   const mySeat = viewer.seat;
-  const myAwaiting = !replaying && view.awaiting && view.awaiting.seat === mySeat ? view.awaiting : undefined;
   // While lines are held back to be heard, the game is further on than the screen shows: who's thinking is about later moves.
   const holding = heldBack.length > 0 && !replaying;
+  const awaitingMe = !replaying && view.awaiting && view.awaiting.seat === mySeat ? view.awaiting : undefined;
+  // Playing at your own pace, your move opens once the host has finished introducing it.
+  const hostFirst = awaitingMe !== undefined && voicesOn && detail.options.readAtMyPace && voiceStatus.speaking?.seat === 'host';
+  const myAwaiting = hostFirst ? undefined : awaitingMe;
+  // Waiting on the voices, and nothing else to press: say so under the transcript, with a way to skip on.
+  const nothingYet = !shown.some((e) => e.type === 'host');
+  // The chat clock stands still while the game is paused. At your own pace that includes while you're
+  // still hearing what was last said: the pause after it has begun, but isn't on screen yet.
+  const clockStopped = view.pause?.since ?? (holding && detail.options.readAtMyPace ? shown.at(-1)?.ts : undefined);
+  const listening = live && readingSeq === undefined && (hostFirst || (holding && (mySeat !== undefined || nothingYet)));
+  const speakingSeat = voiceStatus.speaking?.seat;
+  const speakingName = speakingSeat === 'host' ? 'the host' : speakingSeat !== undefined ? view.players[speakingSeat]?.name : undefined;
   // How far the screen (and the voices) are behind the live game, while lines wait to be heard.
   const behindMs = holding && events.length > 0 ? (events.at(-1)!.ts - (shown.at(-1)?.ts ?? events[0]!.ts)) : 0;
   const thinking = live && !replaying && !holding ? game.waitingOn : [];
@@ -513,7 +535,7 @@ export function GamePage() {
         </p>
       )}
       {live && !game.connected && <p className="notice">Reconnecting to the live game…</p>}
-      {live && holding && (behindMs > BEHIND_NOTE_MS || voiceStatus.needsTap) && (
+      {live && holding && ((mySeat === undefined && behindMs > BEHIND_NOTE_MS) || voiceStatus.needsTap) && (
         <p className="notice notice--row" role="status">
           <span>
             {voiceStatus.needsTap
@@ -550,7 +572,7 @@ export function GamePage() {
               floor={view.floor}
               skewMs={game.clockSkewMs}
               live={live && !replaying}
-              {...(view.pause ? { stoppedAt: view.pause.since } : {})}
+              {...(clockStopped !== undefined ? { stoppedAt: clockStopped } : {})}
             />
           )}
           {activeTab === 'rounds' && (
@@ -630,7 +652,7 @@ export function GamePage() {
               mySeat={mySeat}
               players={view.players}
               skewMs={game.clockSkewMs}
-              {...(view.pause ? { stoppedAt: view.pause.since } : {})}
+              {...(clockStopped !== undefined ? { stoppedAt: clockStopped } : {})}
             />
           )}
 
@@ -673,7 +695,18 @@ export function GamePage() {
                     </>
                   ),
                 }
-              : {})}
+              : listening
+                ? {
+                    footer: (
+                      <>
+                        <span className="muted small">{speakingName ? `Listening to ${speakingName}.` : nothingYet ? 'Getting the voices ready…' : 'Getting the next line ready…'}</span>
+                        <button type="button" className="btn btn--small" title="Stop the voices here and show everything they were about to say" onClick={() => speaker.stop()}>
+                          Skip ahead
+                        </button>
+                      </>
+                    ),
+                  }
+                : {})}
           />
         </aside>
       </div>
@@ -686,6 +719,14 @@ function VoiceNotice({ mode, status, tapAsked }: { mode: VoiceMode; status: Retu
   if (mode === 'off') return null;
   const mb = (n: number) => Math.round(n / 1_000_000);
   if (isNatural(mode) && status.natural === 'loading') {
+    // All here (usually from the browser's own copy): the last few seconds go on starting the model up.
+    if (status.total >= 1_000_000 && status.loaded >= status.total) {
+      return (
+        <p className="notice" role="status">
+          Getting the voices ready…
+        </p>
+      );
+    }
     return (
       <p className="notice" role="status">
         {/* The small settings files report first; sizes mean something once the model's own size is known. */}
