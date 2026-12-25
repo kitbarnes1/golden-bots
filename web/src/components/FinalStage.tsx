@@ -26,8 +26,10 @@ export function FinalStage({ final, seats, thinking, talkOf, choosing }: Props) 
   return (
     <section className="final" aria-label="Split or Steal">
       <div className="final__jackpot">
-        <span className="board__jackpot-label">Split or Steal</span>
-        <span className="board__jackpot-value">{formatMoney(final.jackpot)}</span>
+        <span className="caption">
+          <span className="board__jackpot-label">Split or Steal</span>
+          <span className="board__jackpot-value">{formatMoney(final.jackpot)}</span>
+        </span>
         {revealed && <span className={`final__outcome final__outcome--${final.outcome}`}>{OUTCOME_TEXT[final.outcome!]}</span>}
       </div>
       <div className="final__players">
@@ -44,7 +46,7 @@ export function FinalStage({ final, seats, thinking, talkOf, choosing }: Props) 
             >
               <div className="podium__name">
                 {talk?.to !== undefined && <VoiceBars still={!talk.audible} />}
-                {seat.info.name}
+                <span className="plate">{seat.info.name}</span>
                 {talk && <TalkTag talk={talk} />}
               </div>
               <div className="podium__model">
@@ -88,12 +90,11 @@ export function FinalStage({ final, seats, thinking, talkOf, choosing }: Props) 
         <div className="final__choose">
           <p>Make your choice. The other player won't see it until you both reveal.</p>
           <div className="final__choose-buttons">
-            <button className="btn btn--split" disabled={choosing.busy} onClick={() => choosing.onChoose('split')}>
-              Split
-            </button>
-            <button className="btn btn--steal" disabled={choosing.busy} onClick={() => choosing.onChoose('steal')}>
-              Steal
-            </button>
+            {(['split', 'steal'] as const).map((choice) => (
+              <button key={choice} type="button" className="final__pick" aria-label={choice === 'split' ? 'Split' : 'Steal'} disabled={choosing.busy} onClick={() => choosing.onChoose(choice)}>
+                <ChoiceBall choice={choice} revealed size="xl" />
+              </button>
+            ))}
           </div>
         </div>
       )}

@@ -14,8 +14,10 @@ export function BinOrWinBoard({ board, seats, picking }: Props) {
   return (
     <section className="board" aria-label="Bin or Win">
       <div className="board__jackpot">
-        <span className="board__jackpot-label">Jackpot</span>
-        <span className="board__jackpot-value">{formatMoney(board.jackpot)}</span>
+        <span className="caption">
+          <span className="board__jackpot-label">Jackpot</span>
+          <span className="board__jackpot-value">{formatMoney(board.jackpot)}</span>
+        </span>
         <span className="board__carried">
           Brought to the final:{' '}
           {board.carried.map((c, i) => (
@@ -55,7 +57,7 @@ export function BinOrWinBoard({ board, seats, picking }: Props) {
 
       <div className="board__five">
         <span className="board__five-label">The Golden Five</span>
-        <div className="board__five-balls">
+        <div className="board__five-balls table">
           {Array.from({ length: 5 }, (_, i) => {
             const ball = board.won[i];
             return ball ? <Ball key={ball.id} ball={ball} size="md" /> : <span key={i} className="ball-slot" />;

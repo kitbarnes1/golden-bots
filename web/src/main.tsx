@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, NavLink, Route, Routes, useLocation } from 'react-router';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { StudioSet } from './components/StudioSet';
 import { GamePage } from './pages/GamePage';
 import { GamesPage } from './pages/GamesPage';
 import { HomePage } from './pages/HomePage';
@@ -12,6 +13,7 @@ import { AuthProvider, useAuth } from './lib/auth';
 import { useFreshBuild } from './lib/useFreshBuild';
 import { useTitle } from './lib/useTitle';
 import './styles.css';
+import './studio.css';
 
 function Layout({ children }: { children: React.ReactNode }) {
   const auth = useAuth();
@@ -19,6 +21,7 @@ function Layout({ children }: { children: React.ReactNode }) {
   useFreshBuild();
   return (
     <>
+      <StudioSet />
       <header className="topbar">
         <Link to="/" className="topbar__brand">
           <span className="topbar__logo" aria-hidden />

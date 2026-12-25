@@ -125,11 +125,13 @@ function SpeakForm({ prompt, busy, onSubmit }: { prompt: string; busy: boolean; 
           <label htmlFor={sayId}>Say something to the table</label>
           <MicButton value={say} onChange={setSay} />
         </span>
-        <textarea id={sayId} value={say} onChange={(e) => setSay(e.target.value)} maxLength={500} rows={3} autoFocus />
+        <div className="field__send">
+          <textarea id={sayId} value={say} onChange={(e) => setSay(e.target.value)} maxLength={500} rows={2} autoFocus />
+          <button className="btn btn--gold" disabled={busy || !say.trim()}>
+            Speak
+          </button>
+        </div>
       </div>
-      <button className="btn btn--gold" disabled={busy || !say.trim()}>
-        Speak
-      </button>
     </form>
   );
 }

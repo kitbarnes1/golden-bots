@@ -34,7 +34,7 @@ export function Podium({ seat, reveal, isYou, thinking, votingOpen, talk }: Podi
       <header className="podium__head">
         <div className="podium__name">
           {talk?.to !== undefined && <VoiceBars still={!talk.audible} />}
-          {info.name}
+          <span className="plate">{info.name}</span>
           {isYou && <span className="tag tag--you">You</span>}
           {talk && <TalkTag talk={talk} />}
         </div>

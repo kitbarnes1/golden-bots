@@ -1,28 +1,30 @@
 :root {
   color-scheme: dark;
-  --bg: #0b0a24;
-  --bg-2: #13123a;
-  --card: #17163f;
-  --card-2: #1f1d52;
-  --line: rgba(255, 255, 255, 0.09);
-  --line-2: rgba(255, 255, 255, 0.16);
-  --text: #f3f1ff;
-  --text-2: #c4c1e3;
-  --muted: #8f8cb8;
+  --bg: #070608;
+  --bg-2: #1a171d;
+  --card: #131116;
+  --card-2: #1f1b23;
+  --line: rgba(255, 240, 215, 0.13);
+  --line-2: rgba(255, 240, 215, 0.24);
+  --text: #fdf8ef;
+  --text-2: #d3ccc4;
+  --muted: #a59d97;
   --gold-1: #fff6c8;
   --gold-2: #f6c945;
   --gold-3: #b8860b;
   --gold-4: #6b4a00;
   --accent: #f6c945;
   --chart-accent: #c08a12;
-  --chart-muted: #5d5c86;
+  --chart-muted: #6f6862;
   --red: #ff5d6c;
   --green: #4fd18b;
   --blue: #6ec6ff;
   --radius: 14px;
   --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
   --font: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --display: 'Bebas Neue', 'Oswald', 'Impact', system-ui, sans-serif;
+  --display: 'Saira Condensed', 'Oswald', 'Impact', system-ui, sans-serif;
+  /* Panels let a little of the studio through. */
+  --panel: color-mix(in srgb, var(--card) 90%, transparent);
 }
 
 * {
@@ -32,6 +34,8 @@
 html,
 body {
   margin: 0;
+}
+html {
   background: var(--bg);
 }
 
@@ -39,7 +43,6 @@ body {
   font-family: var(--font);
   color: var(--text);
   line-height: 1.5;
-  background: var(--bg);
   min-height: 100vh;
 }
 
@@ -51,8 +54,9 @@ h1,
 h2,
 h3 {
   font-family: var(--display);
-  font-weight: 400;
-  letter-spacing: 0.04em;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
   margin: 0 0 0.5rem;
 }
 h1 {
@@ -100,7 +104,7 @@ main {
   color: var(--muted);
 }
 .notice {
-  background: rgba(110, 198, 255, 0.08);
+  background: color-mix(in srgb, var(--blue) 10%, var(--card));
   border: 1px solid rgba(110, 198, 255, 0.25);
   color: var(--text-2);
   padding: 10px 14px;
@@ -117,7 +121,7 @@ main {
   gap: 16px;
   padding: 12px 16px;
   border-bottom: 1px solid var(--line);
-  background: rgba(11, 10, 36, 0.8);
+  background: rgba(7, 6, 8, 0.82);
   backdrop-filter: blur(8px);
   position: sticky;
   top: 0;
@@ -131,6 +135,8 @@ main {
   color: var(--text);
   text-decoration: none;
   font-family: var(--display);
+  font-weight: 700;
+  text-transform: uppercase;
   font-size: 1.6rem;
   letter-spacing: 0.06em;
 }
@@ -180,9 +186,10 @@ main {
   gap: 6px;
   font: inherit;
   font-weight: 600;
+  white-space: nowrap;
   border-radius: 999px;
   border: 1px solid var(--line-2);
-  background: rgba(255, 255, 255, 0.06);
+  background: #2a252d;
   color: var(--text);
   padding: 9px 18px;
   cursor: pointer;
@@ -192,7 +199,7 @@ main {
     background 0.15s ease;
 }
 .btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.12);
+  background: #3a333e;
 }
 .btn:active:not(:disabled) {
   transform: translateY(1px);
@@ -202,15 +209,16 @@ main {
   cursor: not-allowed;
 }
 .btn--gold {
-  background: var(--gold-2);
+  background: var(--plate);
   color: #241a00;
   border-color: transparent;
 }
 .btn--gold:hover:not(:disabled) {
-  background: #ffd257;
+  background: var(--plate);
+  filter: brightness(1.08);
 }
 .btn--ghost {
-  background: transparent;
+  background: var(--card);
 }
 .btn--small {
   padding: 5px 12px;
@@ -227,18 +235,6 @@ main {
 }
 .btn--danger:hover:not(:disabled) {
   background: rgba(255, 93, 108, 0.18);
-}
-.btn--split {
-  background: #1f8f55;
-  border-color: transparent;
-  font-size: 1.2rem;
-  padding: 14px 36px;
-}
-.btn--steal {
-  background: #c22f40;
-  border-color: transparent;
-  font-size: 1.2rem;
-  padding: 14px 36px;
 }
 .linklike {
   background: none;
@@ -271,7 +267,7 @@ select,
 textarea {
   font: inherit;
   color: var(--text);
-  background: rgba(0, 0, 0, 0.25);
+  background: #0b090d;
   border: 1px solid var(--line-2);
   border-radius: 10px;
   padding: 8px 10px;
@@ -403,14 +399,19 @@ textarea {
   height: var(--size);
   border-radius: 50%;
   flex: none;
-  background: radial-gradient(circle at 35% 28%, var(--gold-1), var(--gold-2) 32%, var(--gold-3) 72%, var(--gold-4));
-  box-shadow:
-    inset -4px -6px 10px rgba(0, 0, 0, 0.25),
-    0 4px 10px rgba(0, 0, 0, 0.35);
-  border: 0;
   padding: 0;
+  border: 0;
   font: inherit;
-  color: #2b1f00;
+  /* Shut: polished dark gold, with the studio lights above and the glow of the desk below. */
+  background:
+    radial-gradient(ellipse 34% 20% at 37% 19%, rgba(255, 255, 255, 0.95), transparent 72%),
+    radial-gradient(ellipse 60% 26% at 50% 100%, rgba(255, 196, 84, 0.75), transparent 75%),
+    radial-gradient(circle at 42% 28%, #ffdf86 0%, #dc9a1c 30%, #87500a 62%, #2b1500 96%);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.6);
+}
+/* Open: a rim of brushed gold around the disc inside. */
+.ball--open {
+  background: conic-gradient(from 210deg, #fff4c8, #c98a12, #6b3d00, #eab934, #fff6d6, #b37508, #fff4c8);
 }
 .ball--xs {
   --size: 26px;
@@ -424,58 +425,95 @@ textarea {
 .ball--lg {
   --size: 84px;
 }
+.ball--xl {
+  --size: 116px;
+}
 .ball__face {
+  font-family: var(--display);
   font-weight: 800;
-  font-size: calc(var(--size) * 0.24);
-  letter-spacing: -0.02em;
   line-height: 1;
   text-align: center;
 }
 .ball--closed .ball__face {
-  color: rgba(60, 40, 0, 0.55);
-  font-size: calc(var(--size) * 0.36);
-  font-family: var(--display);
+  color: #fff3cf;
+  font-size: calc(var(--size) * 0.4);
+  text-shadow: 0 1px 3px rgba(40, 18, 0, 0.95);
 }
 .ball--open .ball__face,
-.ball__face--peek {
+.ball--closed .ball__face--peek {
+  --disc: #ffd34d;
+  --disc-2: #e08f0c;
+  --band: #fff6d2;
   display: flex;
   align-items: center;
-  justify-content: center;
-  width: 72%;
-  height: 72%;
+  width: 84%;
+  height: 84%;
   border-radius: 50%;
-  background: radial-gradient(circle at 40% 35%, #fffdf2, #f3ead0);
-  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.25);
-  color: #2b1f00;
-  font-family: var(--font);
-  font-size: calc(var(--size) * 0.2);
+  overflow: hidden;
+  color: #1d1200;
+  text-shadow: none;
+  font-size: calc(var(--size) * 0.27);
+  background:
+    repeating-conic-gradient(rgba(255, 255, 255, 0.16) 0 7.5deg, transparent 7.5deg 15deg),
+    radial-gradient(circle, var(--disc), var(--disc-2));
+  box-shadow: inset 0 0 0 1px rgba(60, 30, 0, 0.45);
 }
+/* The value, on a band across the disc. */
+.ball__band {
+  flex: 1;
+  padding: 0.2em 0 0.24em;
+  background: var(--band);
+  box-shadow:
+    0 -1px 0 rgba(40, 20, 0, 0.55),
+    0 1px 0 rgba(40, 20, 0, 0.55);
+  white-space: nowrap;
+}
+/* Only you (or god mode) can see in: the disc shows through a ball that's still shut. */
 .ball--closed .ball__face--peek {
-  font-family: var(--font);
-  font-size: calc(var(--size) * 0.2);
-  color: #2b1f00;
-  opacity: 0.82;
-}
-.ball--xs .ball__face {
-  font-size: 8px;
+  width: 74%;
+  height: 74%;
+  font-size: calc(var(--size) * 0.24);
+  opacity: 0.88;
 }
 .ball--killer .ball__face,
+.ball--steal .ball__face,
 .ball--closed.ball--killer .ball__face--peek {
-  color: #c4001d;
-  font-size: calc(var(--size) * 0.17);
-  font-weight: 900;
-  letter-spacing: -0.01em;
+  --disc: #ff5a45;
+  --disc-2: #b30012;
+  --band: #ffffff;
 }
-.ball--xs.ball--killer .ball__face {
-  font-size: 13px;
-}
-.ball--split .ball__face {
-  color: #127a43;
-  font-size: calc(var(--size) * 0.16);
-}
+.ball--killer .ball__face,
+.ball--split .ball__face,
 .ball--steal .ball__face {
-  color: #b0182a;
-  font-size: calc(var(--size) * 0.16);
+  font-size: calc(var(--size) * 0.24);
+}
+.ball--closed.ball--killer .ball__face--peek {
+  font-size: calc(var(--size) * 0.21);
+}
+/* Too small for a band: the disc's colour says it. */
+.ball--xs .ball__face,
+.ball--closed.ball--xs .ball__face--peek {
+  font-size: 9px;
+}
+.ball--closed.ball--xs .ball__face {
+  font-size: 12px;
+}
+.ball--xs .ball__band {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+.ball--xs.ball--killer .ball__face,
+.ball--closed.ball--xs.ball--killer .ball__face--peek {
+  color: #fff;
+  font-size: 14px;
+}
+.ball--xs.ball--split .ball__face,
+.ball--xs.ball--steal .ball__face {
+  font-size: 7px;
+}
+.ball--xs.ball--steal .ball__face {
+  color: #fff;
 }
 .ball--dim {
   filter: grayscale(0.85) brightness(0.6);
@@ -517,7 +555,9 @@ textarea {
 
 .hero {
   text-align: center;
-  padding: 24px 0 32px;
+  padding: 24px 0 40px;
+  /* The lights go down behind the words. */
+  background: radial-gradient(ellipse 46% 62% at 50% 62%, rgba(7, 6, 8, 0.94) 45%, transparent);
 }
 .hero__balls {
   display: flex;
@@ -549,7 +589,7 @@ textarea {
   align-items: start;
 }
 .card {
-  background: var(--card);
+  background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 20px;
@@ -618,7 +658,7 @@ textarea {
   font: inherit;
   text-align: left;
   color: var(--text);
-  background: rgba(0, 0, 0, 0.25);
+  background: #0b090d;
   border: 1px solid var(--line-2);
   border-radius: 10px;
   padding: 8px 10px;
@@ -833,7 +873,11 @@ textarea {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
+  padding: 8px 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
 }
 .game__title {
   display: flex;
@@ -851,6 +895,7 @@ textarea {
 }
 .replay {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 6px;
   align-items: center;
 }
@@ -859,7 +904,11 @@ textarea {
 }
 /* A finished game's scrub bar, and the parts of the show under it. */
 .timeline {
-  margin: 0 0 16px;
+  margin: 0 0 12px;
+  padding: 4px 14px 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
 }
 .timeline__bar {
   appearance: none;
@@ -941,6 +990,10 @@ textarea {
   color: var(--muted);
   font-size: 0.8rem;
   margin-top: 12px;
+  width: fit-content;
+  padding: 2px 12px;
+  border-radius: 999px;
+  background: var(--panel);
 }
 
 .podiums {
@@ -951,7 +1004,7 @@ textarea {
 
 /* The votes being read out */
 .tally {
-  background: var(--card);
+  background: var(--panel);
   border: 1px solid rgba(246, 201, 69, 0.35);
   border-radius: var(--radius);
   padding: 14px 16px;
@@ -966,6 +1019,8 @@ textarea {
 }
 .tally__title {
   font-family: var(--display);
+  font-weight: 700;
+  text-transform: uppercase;
   font-size: 1.4rem;
   letter-spacing: 0.08em;
   color: var(--gold-2);
@@ -1047,7 +1102,7 @@ textarea {
 }
 .podium {
   --seat: var(--blue);
-  background: var(--card);
+  background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 14px 16px 12px;
@@ -1058,17 +1113,24 @@ textarea {
     opacity 0.3s ease,
     border-color 0.3s ease;
 }
-.podium--out {
-  opacity: 0.55;
+/* Lights off: what's on the desk goes dim, not the desk itself (the wall would show through). */
+.podium--out > * {
+  opacity: 0.5;
+  filter: saturate(0.35);
 }
 .podium--thinking {
   border-color: var(--muted);
 }
 .podium__name {
   font-family: var(--display);
-  font-size: 1.5rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  font-size: 1.35rem;
   letter-spacing: 0.04em;
-  line-height: 1.1;
+  line-height: 1.3;
+}
+.podium__name .plate {
+  vertical-align: middle;
 }
 .podium__name::before {
   content: '';
@@ -1078,7 +1140,8 @@ textarea {
   border-radius: 50%;
   background: var(--seat);
   margin-right: 8px;
-  vertical-align: 0.15em;
+  vertical-align: 0.05em;
+  box-shadow: 0 0 10px var(--seat);
 }
 .podium__model {
   color: var(--muted);
@@ -1102,11 +1165,28 @@ textarea {
   letter-spacing: 0.1em;
   color: var(--muted);
 }
+/* The balls stand on a chrome shelf, with any claim hanging from its edge. */
 .podium__balls {
+  position: relative;
+  flex: 1;
   display: flex;
-  gap: 8px;
-  padding-bottom: 14px;
+  gap: 10px;
+  padding: 0 10px 16px;
   flex-wrap: wrap;
+}
+.podium__balls::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 11px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--chrome);
+  box-shadow: 0 5px 12px rgba(0, 0, 0, 0.6);
+}
+.podium__balls .ball__claim {
+  z-index: 1;
 }
 .podium__foot {
   display: flex;
@@ -1120,7 +1200,7 @@ textarea {
 .final,
 .summary,
 .action {
-  background: var(--card);
+  background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 20px;
@@ -1139,13 +1219,14 @@ textarea {
   font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.15em;
-  color: var(--muted);
+  font-weight: 700;
 }
 .board__jackpot-value {
   font-family: var(--display);
-  font-size: clamp(2.6rem, 8vw, 4rem);
+  font-weight: 700;
+  text-transform: uppercase;
+  font-size: clamp(2.4rem, 7vw, 3.6rem);
   line-height: 1;
-  color: var(--gold-2);
 }
 .board__carried {
   color: var(--muted);
@@ -1161,9 +1242,6 @@ textarea {
   justify-content: center;
   gap: 8px;
   margin-bottom: 20px;
-}
-.board__slots .ball--md {
-  --size: 50px;
 }
 .board__slot {
   display: flex;
@@ -1190,6 +1268,8 @@ textarea {
 .board__five-label {
   display: block;
   font-family: var(--display);
+  font-weight: 700;
+  text-transform: uppercase;
   font-size: 1.2rem;
   letter-spacing: 0.08em;
   color: var(--text-2);
@@ -1211,9 +1291,9 @@ textarea {
 .final__player {
   --seat: var(--blue);
   text-align: center;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
   padding: 14px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1233,8 +1313,12 @@ textarea {
   gap: 6px;
 }
 .final__outcome {
-  margin-top: 6px;
+  margin-top: 8px;
+  font-family: var(--display);
   font-weight: 700;
+  font-size: 1.5rem;
+  line-height: 1.1;
+  text-transform: uppercase;
 }
 .final__outcome--both_split {
   color: var(--green);
@@ -1255,6 +1339,23 @@ textarea {
   justify-content: center;
 }
 
+/* The choice itself: pick up a ball. */
+.final__pick {
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+.final__pick:hover:not(:disabled) {
+  transform: translateY(-6px) scale(1.04);
+}
+.final__pick:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .summary ol {
   color: var(--text-2);
 }
@@ -1264,6 +1365,8 @@ textarea {
 }
 .action__title {
   font-family: var(--display);
+  font-weight: 700;
+  text-transform: uppercase;
   font-size: 1.4rem;
   letter-spacing: 0.06em;
   color: var(--gold-2);
@@ -1290,7 +1393,7 @@ textarea {
   height: calc(100vh - var(--fill-top, 94px) - 16px);
   min-height: 240px;
   overflow-y: auto;
-  background: rgba(0, 0, 0, 0.22);
+  background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 12px;
@@ -1317,6 +1420,8 @@ textarea {
 }
 .feed__divider {
   font-family: var(--display);
+  font-weight: 700;
+  text-transform: uppercase;
   font-size: 1.3rem;
   letter-spacing: 0.1em;
   text-align: center;
@@ -1933,7 +2038,7 @@ textarea {
 .trend__tooltip {
   position: absolute;
   width: 224px;
-  background: rgba(11, 10, 36, 0.96);
+  background: rgba(12, 10, 14, 0.97);
   border: 1px solid var(--line-2);
   border-radius: 10px;
   padding: 8px 10px;
@@ -2084,6 +2189,8 @@ textarea {
   }
   .strip__title {
     font-family: var(--display);
+    font-weight: 700;
+    text-transform: uppercase;
     letter-spacing: 0.06em;
     color: var(--gold-2);
   }
@@ -2101,6 +2208,9 @@ textarea {
 @media (max-width: 600px) {
   h1 {
     font-size: 2rem;
+  }
+  .hero {
+    background: radial-gradient(ellipse 90% 60% at 50% 60%, rgba(7, 6, 8, 0.94) 60%, transparent);
   }
   .podiums {
     grid-template-columns: minmax(0, 1fr);
@@ -2121,7 +2231,13 @@ textarea {
     --size: 64px;
   }
   .final__players {
-    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .final__player {
+    padding: 8px 2px;
+  }
+  .ball--xl {
+    --size: 108px;
   }
   .topbar {
     padding: 10px 12px;
@@ -2172,11 +2288,12 @@ textarea {
   margin-bottom: 14px;
   border-radius: var(--radius);
   border: 1px solid rgba(246, 201, 69, 0.45);
-  background: rgba(246, 201, 69, 0.08);
+  background: color-mix(in srgb, var(--gold-2) 10%, var(--card));
 }
 .floor-banner strong {
   font-family: var(--display);
-  font-weight: 400;
+  font-weight: 700;
+  text-transform: uppercase;
   font-size: 1.3rem;
   letter-spacing: 0.06em;
   color: var(--gold-2);
@@ -2374,7 +2491,7 @@ textarea {
   font: inherit;
   font-size: 0.9rem;
   color: var(--text-2);
-  background: transparent;
+  background: var(--card);
   border: 1px solid var(--line-2);
   border-radius: 999px;
   padding: 4px 14px;
@@ -3212,6 +3329,7 @@ textarea {
     bottom: 0;
     z-index: 3;
     margin-bottom: 0;
+    background: var(--card);
     padding: 12px 16px;
     box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.45);
   }
