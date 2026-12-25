@@ -898,6 +898,29 @@ textarea {
   gap: 16px;
   flex-wrap: wrap;
 }
+/* Not as wide as the longest voice, which pushed the replay buttons onto a second line. */
+.game__controls .toggle select {
+  width: 8.5rem;
+  text-overflow: ellipsis;
+}
+/* Smaller laptops: a little tighter, so the bar is one line at every stage and doesn't jump between them. */
+@media (min-width: 1260px) and (max-width: 1365px) {
+  .game__title h1 {
+    font-size: 2rem;
+  }
+  .game__controls {
+    gap: 10px;
+  }
+  .game__controls .toggle select {
+    width: 6.5rem;
+  }
+  .replay {
+    gap: 4px;
+  }
+  .replay .btn--small {
+    padding-inline: 10px;
+  }
+}
 .replay {
   display: inline-flex;
   flex-wrap: wrap;
