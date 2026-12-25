@@ -1,6 +1,6 @@
 import { formatMoney, type Ball as BallT, type ClaimValue } from '@gb/shared';
 
-type Size = 'xs' | 'sm' | 'md' | 'lg';
+type Size = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
 
 interface BallProps {
   /** null = face down / hidden. */
@@ -33,7 +33,7 @@ export function Ball({ ball, size = 'md', claim, peek, dim, label, onClick, titl
     ball && (open || peek) ? (killer ? (size === 'xs' ? '☠' : 'KILLER') : shortMoney(ball.value)) : (label ?? '');
   const inner = (
     <>
-      <span className={peek ? 'ball__face ball__face--peek' : 'ball__face'}>{content}</span>
+      <span className={peek ? 'ball__face ball__face--peek' : 'ball__face'}>{open || peek ? <span className="ball__band">{content}</span> : content}</span>
       {claim !== undefined && (
         <span className={`ball__claim ${claim === 'killer' ? 'ball__claim--killer' : ''}`} title="Claimed">
           {claim === 'killer' ? 'Killer' : shortMoney(claim)}
@@ -62,7 +62,7 @@ export function Ball({ ball, size = 'md', claim, peek, dim, label, onClick, titl
 export function ChoiceBall({ choice, revealed, size = 'lg' }: { choice: 'split' | 'steal'; revealed: boolean; size?: Size }) {
   return (
     <span className={`ball ball--${size} ${revealed ? `ball--open ball--${choice}` : 'ball--closed'}`}>
-      <span className="ball__face">{revealed ? choice.toUpperCase() : ''}</span>
+      <span className="ball__face">{revealed && <span className="ball__band">{choice.toUpperCase()}</span>}</span>
     </span>
   );
 }

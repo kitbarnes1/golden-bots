@@ -21,6 +21,7 @@ import { modelOf } from '../lib/players';
 import { useTitle } from '../lib/useTitle';
 import { useTurnAlert } from '../lib/useTurnAlert';
 import { lineFor, sayingOf } from '../lib/voice/lines';
+import { lightsFor, useStudioLights } from '../lib/studio';
 import { gpuAvailable, isNatural, speaker, VOICE_MODES, type VoiceMode } from '../lib/voice/speaker';
 
 /** Events that don't change anything on screen, so replays skip straight past them. */
@@ -95,6 +96,7 @@ export function GamePage() {
     return upTo === -1 ? events : events.slice(0, upTo);
   }, [events, cursor, heldBack]);
   const view = useMemo(() => buildView(shown), [shown]);
+  useStudioLights(lightsFor(view));
 
   // Reading at my own pace: the pause (if any) that's waiting for me to click Continue.
   const readingSeq =
@@ -634,7 +636,8 @@ export function GamePage() {
           {activeTab === 'stage' && view.stage === 'over' && <Summary view={view} rematch={auth.canAdmin ? id : null} interviews={interviewCount} onInterviews={() => setTab('interviews')} />}
           {view.error && <p className="error">The game stopped: {view.error}</p>}
 
-          {myAwaiting && (
+          {/* Ball picks and the final choice are made on the stage, which says so: a panel would only cover it. */}
+          {myAwaiting && (actionError || activeTab !== 'stage' || (myAwaiting.request.kind !== 'pick' && myAwaiting.request.kind !== 'final_choice')) && (
             <ActionPanel
               request={myAwaiting.request}
               players={view.players}
