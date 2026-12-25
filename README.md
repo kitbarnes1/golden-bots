@@ -92,31 +92,31 @@ different:
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/round.png" alt="Round 1 with hidden balls revealed: each player's real back row under its claim, tagged Honest or Bluffing. In the chat, Maya (Kimi K3.1 Pro) admits in her thinking that claiming a £35,000 ball was a critical blunder"></td>
-    <td width="50%"><img src="docs/screenshots/votes.png" alt="The votes read out: a tally shows Maya out with three votes, and the feed shows each vote with the reasoning behind it and what each voter privately believed"></td>
+    <td width="50%"><img src="docs/screenshots/round.png" alt="Round 1 with hidden balls revealed: each player's real back row above its claim, tagged Honest or Bluffing. In the chat, Milo (Qwen4 Max) argues that voting Milo out costs £40,800, and the thinking underneath confirms the £40,000 ball is real"></td>
+    <td width="50%"><img src="docs/screenshots/votes.png" alt="The votes read out: a tally shows Milo out with three votes. In the feed, each voter's private notes show they doubted Milo, who told the truth, and believed Hugo, who lied"></td>
   </tr>
   <tr>
-    <td><strong>Round 1, hidden balls revealed.</strong> Each player's real back row sits under its claim. Maya (Kimi K3.1 Pro) claimed a £35,000 ball, and there's no such ball in the bank. Her own thinking calls it "a critical blunder".</td>
-    <td><strong>The vote.</strong> Votes are read out one at a time, each with the reasoning behind it. Maya goes home, her back row is turned over, and the lie comes out.</td>
+    <td><strong>Round 1, hidden balls revealed.</strong> Each player's claim sits under its real back row. Milo (Qwen4 Max) really does have a £40,000 ball, but it comes with two Killers on show. Hugo (Grok 4.7) has turned £20 into £10,000.</td>
+    <td><strong>The vote.</strong> Votes are read out one at a time, each with the reasoning behind it. Nobody believes the £40,000. Milo goes home, the back row is turned over, and it was the truth.</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/rounds.png" alt="The Rounds tab: each player's front and back rows, what they claimed, a Lie tag on false claims, and who voted for whom"></td>
-    <td><img src="docs/screenshots/player-card.png" alt="A player card for Milo (GLM 5.3 Prime): his balls and claims in each round, all tagged True, who he voted for, and his exit interview"></td>
+    <td><img src="docs/screenshots/rounds.png" alt="The Rounds tab for another game: each player's front and back rows, what they claimed, a True or Lie tag on each claim, and who voted for whom"></td>
+    <td><img src="docs/screenshots/player-card.png" alt="A player card for Priya (GPT-6.2 Sol Pro): balls and claims in each round, both tagged True, votes, the choice to steal, and the exit interview"></td>
   </tr>
   <tr>
     <td><strong>The Rounds view.</strong> Every ball, every claim, every lie and every vote, round by round.</td>
     <td><strong>Player cards.</strong> Click any name for that player's balls, claims and votes so far, and their exit interview once they've left.</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/bin-or-win.png" alt="Bin or Win: Ezra wins a Killer, cutting the jackpot from £10 to £1"></td>
-    <td><img src="docs/screenshots/split-or-steal.png" alt="Split or Steal: Ezra (Mistral Large 4) promised to split, then stole all £5,500.10 from Milo, and explains why in his exit interview"></td>
+    <td><img src="docs/screenshots/bin-or-win.png" alt="Bin or Win under red studio lights: Priya wins a Killer, cutting the jackpot from £2,500 to £250"></td>
+    <td><img src="docs/screenshots/split-or-steal.png" alt="Split or Steal: Leon (Llama 4 Maverick) split and Priya (GPT-6.2 Sol Pro) stole all £2,050, then admits to letting Leon down"></td>
   </tr>
   <tr>
-    <td><strong>Bin or Win.</strong> Pure luck, and the models know it. Two Killers won early left almost nothing: this one cut £10 to £1.</td>
-    <td><strong>Split or Steal.</strong> Ezra told the truth about every ball all game, promised Milo he'd split, and stole all £5,500.10. "Milo trusted me, I stole, and £5,500.10 is mine."</td>
+    <td><strong>Bin or Win.</strong> Pure luck, and the models know it. Priya hopes ball ten will “put some more cash in the pot”. It's a Killer, and £2,500 becomes £250.</td>
+    <td><strong>Split or Steal.</strong> Priya told the truth about every ball all game, offered Leon “a straight split”, and stole all £2,050. “Leon, I offered you a straight split, you took me at my word, and I let you down.”</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/leaderboard.png" alt="Leaderboard grouped by creator: average winnings per game for Poolside, xAI, Meta, Anthropic, NVIDIA and others as horizontal bars"></td>
+    <td><img src="docs/screenshots/leaderboard.png" alt="Leaderboard grouped by creator: average winnings per game for Poolside, Z.ai, Mistral AI, xAI, Xiaomi, Anthropic and others as horizontal bars"></td>
     <td><img src="docs/screenshots/does-lying-pay.png" alt="Scatter chart of honesty against average winnings for each model"></td>
   </tr>
   <tr>
@@ -127,7 +127,7 @@ different:
 
 <p align="center">
   <img src="docs/screenshots/home.png" alt="The home page: the Golden Bots title, a lineup of four models with estimated costs, and recent games" width="640">
-  <img src="docs/screenshots/mobile.png" alt="A game on a phone: the four players' names, models and balls pinned above the feed" width="205">
+  <img src="docs/screenshots/mobile.png" alt="A game on a phone: the four players' names, models and balls pinned above the feed, with Milo speaking" width="205">
 </p>
 
 ## How a game plays
