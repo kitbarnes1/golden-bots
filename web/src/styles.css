@@ -495,8 +495,13 @@ textarea {
 .ball--closed.ball--xs .ball__face--peek {
   font-size: 9px;
 }
-.ball--closed.ball--xs .ball__face {
+.ball--closed.ball--xs .ball__face:not(.ball__face--peek) {
   font-size: 12px;
+}
+/* The disc fills more of the ball, so a value like £12.5k fits. */
+.ball--closed.ball--xs .ball__face--peek {
+  width: 86%;
+  height: 86%;
 }
 .ball--xs .ball__band {
   padding: 0;
@@ -3140,6 +3145,10 @@ textarea {
 }
 .strip__finalist .talk-tag {
   margin-left: 0;
+}
+/* No room for both next to the name: while someone's talking, that matters more. */
+.strip__head:has(.talk-tag) .strip__badge:not(.strip__badge--votes) {
+  display: none;
 }
 
 /* The line being heard, picked out in the feed. */
